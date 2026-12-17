@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    env, io,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 
@@ -26,6 +30,8 @@ pub struct Config {
     pub providers: BTreeMap<String, Provider>,
 }
 
+pub const DEFAULT_HOME_DIR: &str = ".yunxiu";
+
 impl Config {
     // 从指定路径加载配置文件
     pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error>> {
@@ -33,5 +39,21 @@ impl Config {
         let raw = std::fs::read_to_string(&path)?;
 
         Ok(toml::from_str(&raw)?)
+    }
+
+    pub fn resolve_home(override_dir: Option<&Path>) -> io::Result<PathBuf> {
+        let home = || {
+            env::home_dir()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home dir not found"))
+        };
+
+        match override_dir.filter(|p| !p.as_os_str().is_empty()) {
+            Some(dir) => match dir.strip_prefix("~") {
+                Ok(rest) if rest.as_os_str().is_empty() => home(),
+                Ok(rest) => Ok(home()?.join(rest)),
+                Err(_) => Ok(dir.to_path_buf()),
+            },
+            None => Ok(home()?.join(DEFAULT_HOME_DIR)),
+        }
     }
 }

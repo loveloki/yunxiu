@@ -1,3 +1,5 @@
+export YUNXIU_HOME := justfile_directory() / ".yunxiu"
+
 default: dev
 
 dev:

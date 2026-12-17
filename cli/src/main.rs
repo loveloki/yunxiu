@@ -1,18 +1,23 @@
-use std::error;
+use std::{error, path::PathBuf};
 
 use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
+use yunxiu_core::config::Config;
+
 #[derive(Parser, Debug)]
 struct Args {
-    base_url: String,
-    api_key: String,
-    model: String,
-    content: String,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long)]
+    content: Option<String>,
+    #[arg(long, env = "YUNXIU_HOME")]
+    home: Option<PathBuf>,
 }
 
 fn main() -> Result<(), Box<dyn error::Error>> {
+    let args = Args::parse();
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("warn,yunxiu_cli=info,yunxiu_core=info"));
     tracing_subscriber::fmt()
@@ -20,10 +25,9 @@ fn main() -> Result<(), Box<dyn error::Error>> {
         .with_env_filter(filter)
         .init();
 
-    let home = yunxiu_core::config::Config::load_from_dir(".yunxiu")?;
-    info!(?home);
-
-    let args = Args::parse();
+    let home = Config::resolve_home(args.home.as_deref())?;
+    let config = Config::load_from_dir(home)?;
+    info!(?config);
 
     info!(?args);
 
