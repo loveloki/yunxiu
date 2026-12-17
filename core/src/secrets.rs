@@ -32,7 +32,7 @@ pub struct Secrets {
     pub providers: BTreeMap<String, ProviderSecret>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct ProviderSecret {
     pub api_key: SecretString,
 }
@@ -51,14 +51,5 @@ impl Secrets {
             .get(provider)
             .map(|p| &p.api_key)
             .filter(|p| !p.is_empty())
-    }
-}
-
-// Rewrite `debug` to prevent it from being printed.
-impl Debug for ProviderSecret {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ProviderSecret")
-            .field("api_key", &"[REDACTED]")
-            .finish()
     }
 }
