@@ -4,7 +4,7 @@ use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use yunxiu_core::config::Config;
+use yunxiu_core::{config::Config, secrets::Secrets};
 
 #[derive(Parser, Debug)]
 struct Args {
@@ -26,8 +26,14 @@ fn main() -> Result<(), Box<dyn error::Error>> {
         .init();
 
     let home = Config::resolve_home(args.home.as_deref())?;
-    let config = Config::load_from_dir(home)?;
+    let config = Config::load_from_dir(&home)?;
+    let secrets = Secrets::load_from_dir(&home)?;
     info!(?config);
+    info!(?secrets);
+
+    let api_key = secrets.provider_api_key(&config.default_provider);
+
+    info!(?api_key);
 
     info!(?args);
 

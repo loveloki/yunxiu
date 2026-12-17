@@ -33,7 +33,7 @@ pub struct Config {
 pub const DEFAULT_HOME_DIR: &str = ".yunxiu";
 
 impl Config {
-    // 从指定路径加载配置文件
+    // load config form path
     pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error>> {
         let path = dir.as_ref().join("config.toml");
         let raw = std::fs::read_to_string(&path)?;
