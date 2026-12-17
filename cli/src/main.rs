@@ -1,3 +1,5 @@
+use std::error;
+
 use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -10,7 +12,7 @@ struct Args {
     content: String,
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn error::Error>> {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("warn,yunxiu_cli=info,yunxiu_core=info"));
     tracing_subscriber::fmt()
@@ -18,7 +20,12 @@ fn main() {
         .with_env_filter(filter)
         .init();
 
+    let home = yunxiu_core::config::Config::load_from_dir(".yunxiu")?;
+    info!(?home);
+
     let args = Args::parse();
 
     info!(?args);
+
+    Ok(())
 }

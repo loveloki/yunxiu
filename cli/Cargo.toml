@@ -7,3 +7,4 @@ edition = "2024"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+yunxiu-core.workspace = true
