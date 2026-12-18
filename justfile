@@ -1,8 +1,7 @@
+set positional-arguments
 export YUNXIU_HOME := justfile_directory() / ".yunxiu"
 
-default: dev
-
-dev:
-  cargo run
+dev *args:
+  cargo run -- "$@"
 lint:
   cargo clippy
