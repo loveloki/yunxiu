@@ -9,7 +9,7 @@ use serde::Deserialize;
 // 供应商类型
 #[derive(Debug, Default, Deserialize, Clone)]
 #[serde(rename_all = "lowercase")]
-pub enum ProviderKind {
+pub enum API {
     #[default]
     #[serde(rename = "openai-completions")]
     OpenAiCompletions,
@@ -19,7 +19,7 @@ pub enum ProviderKind {
 #[derive(Debug, Deserialize, Clone)]
 pub struct Provider {
     #[serde(default)]
-    pub api: ProviderKind,
+    pub api: API,
     pub base_url: String,
     pub model: String,
 }

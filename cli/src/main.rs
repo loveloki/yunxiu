@@ -16,7 +16,8 @@ struct Args {
     home: Option<PathBuf>,
 }
 
-fn main() -> Result<(), Box<dyn error::Error>> {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn error::Error>> {
     let args = Args::parse();
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("warn,yunxiu_cli=info,yunxiu_core=info"));
@@ -36,6 +37,20 @@ fn main() -> Result<(), Box<dyn error::Error>> {
 
     let llm_client = LlmClient::new(provider, api_key);
     info!(?llm_client);
+
+    let Some(content) = args.content.as_deref() else {
+        info!("no content provided");
+
+        return Ok(());
+    };
+
+    let reply = llm_client.chat(content).await?;
+
+    if let Some(reasoning) = reply.reasoning {
+        info!(reasoning);
+    }
+
+    println!("{}", reply.content);
 
     Ok(())
 }
