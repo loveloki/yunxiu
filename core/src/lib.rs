@@ -1,4 +1,5 @@
 pub mod config;
+pub mod llm;
 pub mod secrets;
 
 pub fn add(left: u64, right: u64) -> u64 {

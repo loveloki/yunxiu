@@ -46,10 +46,11 @@ impl Secrets {
         Ok(toml::from_str(&raw)?)
     }
 
-    pub fn provider_api_key(&self, provider: &str) -> Option<&SecretString> {
+    pub fn provider_api_key(&self, provider: &str) -> Result<&SecretString, String> {
         self.providers
             .get(provider)
             .map(|p| &p.api_key)
             .filter(|p| !p.is_empty())
+            .ok_or_else(|| format!("missing api_key for provider: {provider}"))
     }
 }

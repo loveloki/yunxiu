@@ -7,7 +7,7 @@ use std::{
 use serde::Deserialize;
 
 // 供应商类型
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Clone)]
 #[serde(rename_all = "lowercase")]
 pub enum ProviderKind {
     #[default]
@@ -16,7 +16,7 @@ pub enum ProviderKind {
 }
 
 // 具体的供应商需要提供的配置
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct Provider {
     #[serde(default)]
     pub api: ProviderKind,
@@ -55,5 +55,11 @@ impl Config {
             },
             None => Ok(home()?.join(DEFAULT_HOME_DIR)),
         }
+    }
+
+    pub fn resolve_provider(&self, provider: &str) -> Result<&Provider, String> {
+        self.providers
+            .get(provider)
+            .ok_or_else(|| format!("unknown provider: {provider}"))
     }
 }
