@@ -48,6 +48,34 @@ struct Choice {
     message: ResponseMessage,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct OpenAiModelList {
+    pub data: Vec<OpenAiModel>,
+    pub object: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpenAiModel {
+    pub owned_by: String,
+    pub object: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Model {
+    pub owned_by: String,
+    pub id: String,
+}
+
+impl From<OpenAiModel> for Model {
+    fn from(model: OpenAiModel) -> Self {
+        Self {
+            owned_by: model.owned_by,
+            id: model.id,
+        }
+    }
+}
+
 impl LlmClient {
     pub fn new(provider: Provider, api_key: SecretString) -> Self {
         let http = reqwest::Client::builder()
@@ -67,6 +95,38 @@ impl LlmClient {
         match self.provider.api {
             API::OpenAiCompletions => self.chat_openai_completions(content).await,
         }
+    }
+
+    pub async fn list_models(&self) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
+        match self.provider.api {
+            API::OpenAiCompletions => self.list_models_openai().await,
+        }
+    }
+
+    /// get model list
+    async fn list_models_openai(&self) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
+        let url = format!("{}/models", self.provider.base_url.trim_end_matches("/"));
+
+        let resp = self
+            .http
+            .get(&url)
+            .bearer_auth(self.api_key.expose())
+            .send()
+            .await?;
+
+        let status = resp.status();
+
+        if !status.is_success() {
+            let err_body = resp.text().await.unwrap_or_default();
+
+            return Err(format!("HTTP {status} from {url}: {err_body}").into());
+        }
+
+        let data: OpenAiModelList = resp.json().await?;
+
+        let models = data.data.into_iter().map(Model::from).collect();
+
+        Ok(models)
     }
 
     pub async fn chat_openai_completions(

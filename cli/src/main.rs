@@ -38,6 +38,10 @@ async fn main() -> Result<(), Box<dyn error::Error>> {
     let llm_client = LlmClient::new(provider, api_key);
     info!(?llm_client);
 
+    let list_models = llm_client.list_models().await?;
+
+    info!(?list_models);
+
     let Some(content) = args.content.as_deref() else {
         info!("no content provided");
 
