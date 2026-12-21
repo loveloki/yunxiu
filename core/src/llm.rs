@@ -1,11 +1,14 @@
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::{
     config::{API, Provider},
+    llm::openai::OpenAiModel,
     secrets::SecretString,
 };
+
+mod openai;
 
 #[derive(Debug)]
 pub struct LlmClient {
@@ -14,57 +17,16 @@ pub struct LlmClient {
     provider: Provider,
 }
 
-#[derive(Debug, Serialize)]
-struct ChatRequest<'a> {
-    model: &'a str,
-    messages: Vec<RequestMessage<'a>>,
-}
-
-#[derive(Debug, Serialize)]
-struct RequestMessage<'a> {
-    role: &'a str,
-    content: &'a str,
+#[derive(Debug, Deserialize)]
+pub struct Model {
+    pub owned_by: String,
+    pub id: String,
 }
 
 #[derive(Debug)]
 pub struct ChatReply {
     pub content: String,
     pub reasoning: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ResponseMessage {
-    content: Option<String>,
-    reasoning_content: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ChatResponse {
-    choices: Vec<Choice>,
-}
-
-#[derive(Debug, Deserialize)]
-struct Choice {
-    message: ResponseMessage,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct OpenAiModelList {
-    pub data: Vec<OpenAiModel>,
-    pub object: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct OpenAiModel {
-    pub owned_by: String,
-    pub object: String,
-    pub id: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Model {
-    pub owned_by: String,
-    pub id: String,
 }
 
 impl From<OpenAiModel> for Model {
@@ -91,91 +53,17 @@ impl LlmClient {
         }
     }
 
+    // 发送单次非流式对话请求
     pub async fn chat(&self, content: &str) -> Result<ChatReply, Box<dyn std::error::Error>> {
         match self.provider.api {
-            API::OpenAiCompletions => self.chat_openai_completions(content).await,
+            API::OpenAiCompletions => openai::chat_completions(self, content).await,
         }
     }
 
+    // 获取当前配置服务商支持的模型列表
     pub async fn list_models(&self) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
         match self.provider.api {
-            API::OpenAiCompletions => self.list_models_openai().await,
+            API::OpenAiCompletions => openai::list_models(self).await,
         }
-    }
-
-    /// get model list
-    async fn list_models_openai(&self) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
-        let url = format!("{}/models", self.provider.base_url.trim_end_matches("/"));
-
-        let resp = self
-            .http
-            .get(&url)
-            .bearer_auth(self.api_key.expose())
-            .send()
-            .await?;
-
-        let status = resp.status();
-
-        if !status.is_success() {
-            let err_body = resp.text().await.unwrap_or_default();
-
-            return Err(format!("HTTP {status} from {url}: {err_body}").into());
-        }
-
-        let data: OpenAiModelList = resp.json().await?;
-
-        let models = data.data.into_iter().map(Model::from).collect();
-
-        Ok(models)
-    }
-
-    pub async fn chat_openai_completions(
-        &self,
-        content: &str,
-    ) -> Result<ChatReply, Box<dyn std::error::Error>> {
-        let url = format!(
-            "{}/chat/completions",
-            self.provider.base_url.trim_end_matches("/")
-        );
-
-        let body = ChatRequest {
-            model: &self.provider.model,
-            messages: vec![RequestMessage {
-                content,
-                role: "user",
-            }],
-        };
-
-        let resp = self
-            .http
-            .post(&url)
-            .bearer_auth(self.api_key.expose())
-            .json(&body)
-            .send()
-            .await?;
-
-        let status = resp.status();
-
-        if !status.is_success() {
-            let err_body = resp.text().await.unwrap_or_default();
-
-            return Err(format!("HTTP {status} from {url}: {err_body}").into());
-        }
-
-        let data: ChatResponse = resp.json().await?;
-
-        let message = data
-            .choices
-            .into_iter()
-            .next()
-            .map(|c| c.message)
-            .ok_or("empty choices from model")?;
-
-        let content = message.content.ok_or("empty content from model")?;
-
-        Ok(ChatReply {
-            content,
-            reasoning: message.reasoning_content,
-        })
     }
 }
