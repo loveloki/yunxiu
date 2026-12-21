@@ -6,6 +6,8 @@ use tracing_subscriber::EnvFilter;
 
 use yunxiu_core::{config::Config, llm::LlmClient, secrets::Secrets};
 
+mod repl;
+
 #[derive(Parser, Debug)]
 struct Args {
     #[arg(long)]
@@ -50,19 +52,7 @@ async fn main() -> Result<(), Box<dyn error::Error>> {
         return Ok(());
     }
 
-    let Some(content) = args.content.as_deref() else {
-        info!("no content provided");
-
-        return Ok(());
-    };
-
-    let reply = llm_client.chat(content).await?;
-
-    if let Some(reasoning) = reply.reasoning {
-        info!(reasoning);
-    }
-
-    println!("{}", reply.content);
+    repl::run(&llm_client).await?;
 
     Ok(())
 }
