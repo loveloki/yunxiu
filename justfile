@@ -13,3 +13,8 @@ fmt:
 lint:
   cargo fmt --all --check
   cargo clippy --workspace --all-targets -- -D warnings
+
+test:
+  cargo test --workspace
+
+check: lint test
