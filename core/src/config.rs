@@ -42,11 +42,17 @@ impl Config {
     }
 
     pub fn resolve_home(override_dir: Option<&Path>) -> io::Result<PathBuf> {
-        let home = || {
-            env::home_dir()
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home dir not found"))
-        };
+        let home = env::home_dir();
+        Self::resolve_home_with(override_dir, home)
+    }
 
+    fn resolve_home_with(
+        override_dir: Option<&Path>,
+        home_dir: Option<PathBuf>,
+    ) -> io::Result<PathBuf> {
+        let home = || {
+            home_dir.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home dir not found"))
+        };
         match override_dir.filter(|p| !p.as_os_str().is_empty()) {
             Some(dir) => match dir.strip_prefix("~") {
                 Ok(rest) if rest.as_os_str().is_empty() => home(),
@@ -61,5 +67,48 @@ impl Config {
         self.providers
             .get(provider)
             .ok_or_else(|| format!("unknown provider: {provider}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_home_when_missing() {
+        let result = Config::resolve_home_with(Some(Path::new("./.yunxiu")), None);
+        assert_eq!(result.unwrap(), Path::new("./.yunxiu"));
+
+        let err = Config::resolve_home_with(Some(Path::new("~")), None).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+
+        let err = Config::resolve_home_with(Some(Path::new("~/.yunxiu")), None).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+
+        let err = Config::resolve_home_with(None, None).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn resolve_home_with_env() {
+        let home_dir = || Some(PathBuf::from("/fake/home/"));
+
+        let result = Config::resolve_home_with(None, home_dir());
+        assert_eq!(result.unwrap(), Path::new("/fake/home/.yunxiu"));
+
+        let result = Config::resolve_home_with(Some(Path::new("")), home_dir());
+        assert_eq!(result.unwrap(), Path::new("/fake/home/.yunxiu"));
+
+        let result = Config::resolve_home_with(Some(Path::new("~/.yunxiu")), home_dir());
+        assert_eq!(result.unwrap(), Path::new("/fake/home/.yunxiu"));
+
+        let result = Config::resolve_home_with(Some(Path::new("~")), home_dir());
+        assert_eq!(result.unwrap(), Path::new("/fake/home"));
+
+        let result = Config::resolve_home_with(Some(Path::new("/aa/bb")), home_dir());
+        assert_eq!(result.unwrap(), Path::new("/aa/bb"));
+
+        let result = Config::resolve_home_with(Some(Path::new("~a")), home_dir());
+        assert_eq!(result.unwrap(), Path::new("~a"));
     }
 }
