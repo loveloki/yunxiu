@@ -39,10 +39,12 @@ pub struct ProviderSecret {
     pub api_key: SecretString,
 }
 
+const CREDENTIALS_FILE_NAME: &str = "credentials.toml";
+
 impl Secrets {
     // load credentials from path
     pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error>> {
-        let path = dir.as_ref().join("credentials.toml");
+        let path = dir.as_ref().join(CREDENTIALS_FILE_NAME);
         let raw = std::fs::read_to_string(&path)?;
 
         Ok(toml::from_str(&raw)?)

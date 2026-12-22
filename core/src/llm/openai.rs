@@ -44,12 +44,15 @@ struct ResponseMessage {
     reasoning_content: Option<String>,
 }
 
+const CHAT_COMPLETIONS: &str = "chat/completions";
+const MODELS: &str = "models";
+
 // 获取当前配置服务商支持的模型列表
 pub(super) async fn list_models(
     llm_client: &LlmClient,
 ) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
     let url = format!(
-        "{}/models",
+        "{}/{MODELS}",
         llm_client.provider.base_url.trim_end_matches("/")
     );
 
@@ -81,7 +84,7 @@ pub(super) async fn chat_completions(
     content: &str,
 ) -> Result<ChatReply, Box<dyn std::error::Error>> {
     let url = format!(
-        "{}/chat/completions",
+        "{}/{CHAT_COMPLETIONS}",
         llm_client.provider.base_url.trim_end_matches("/")
     );
 

@@ -31,11 +31,12 @@ pub struct Config {
 }
 
 pub const DEFAULT_HOME_DIR: &str = ".yunxiu";
+const CONFIG_FILE_NAME: &str = "config.toml";
 
 impl Config {
     // load config form path
     pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error>> {
-        let path = dir.as_ref().join("config.toml");
+        let path = dir.as_ref().join(CONFIG_FILE_NAME);
         let raw = std::fs::read_to_string(&path)?;
 
         Ok(toml::from_str(&raw)?)
