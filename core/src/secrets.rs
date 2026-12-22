@@ -6,7 +6,7 @@ use std::{
 
 use serde::Deserialize;
 
-const REDACTED: &str = "REDACTED";
+const REDACTED: &str = "[REDACTED]";
 
 #[derive(Clone, Deserialize)]
 #[serde(transparent)]
@@ -68,7 +68,7 @@ mod tests {
         let input = SecretString("sk-12345".to_string());
         let formatted = format!("{input:?}");
 
-        assert_eq!(formatted, REDACTED);
+        assert_eq!(formatted, "[REDACTED]");
         assert!(!formatted.contains("sk-12345"));
     }
 
