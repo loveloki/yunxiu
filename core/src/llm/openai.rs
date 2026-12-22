@@ -53,7 +53,7 @@ pub(super) async fn list_models(
 ) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
     let url = format!(
         "{}/{MODELS}",
-        llm_client.provider.base_url.trim_end_matches("/")
+        llm_client.provider.base_url.trim_end_matches('/')
     );
 
     let resp = llm_client
@@ -85,7 +85,7 @@ pub(super) async fn chat_completions(
 ) -> Result<ChatReply, Box<dyn std::error::Error>> {
     let url = format!(
         "{}/{CHAT_COMPLETIONS}",
-        llm_client.provider.base_url.trim_end_matches("/")
+        llm_client.provider.base_url.trim_end_matches('/')
     );
 
     let body = ChatRequest {
