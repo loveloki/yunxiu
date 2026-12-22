@@ -52,6 +52,12 @@ async fn main() -> Result<(), Box<dyn error::Error>> {
         return Ok(());
     }
 
+    if let Some(content) = args.content.as_deref() {
+        repl::chat_once(&llm_client, content).await?;
+
+        return Ok(());
+    }
+
     repl::run(&llm_client).await?;
 
     Ok(())

@@ -56,7 +56,10 @@ pub async fn run(llm_client: &LlmClient) -> Result<(), Box<dyn error::Error>> {
 }
 
 // 发送单次对话并输出结果
-async fn chat_once(llm_client: &LlmClient, input: &str) -> Result<(), Box<dyn error::Error>> {
+pub(crate) async fn chat_once(
+    llm_client: &LlmClient,
+    input: &str,
+) -> Result<(), Box<dyn error::Error>> {
     let reply = llm_client.chat(input).await?;
 
     if let Some(reasoning) = reply.reasoning {
