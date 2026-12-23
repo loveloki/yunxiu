@@ -49,10 +49,7 @@ const MODELS: &str = "models";
 
 // 获取当前配置服务商支持的模型列表
 pub(super) async fn list_models(llm_client: &LlmClient) -> Result<Vec<Model>, LlmError> {
-    let url = format!(
-        "{}/{MODELS}",
-        llm_client.provider.base_url.trim_end_matches('/')
-    );
+    let url = endpoint_url(&llm_client.provider.base_url, MODELS);
 
     let resp = llm_client
         .http
@@ -85,10 +82,7 @@ pub(super) async fn chat_completions(
     llm_client: &LlmClient,
     content: &str,
 ) -> Result<ChatReply, LlmError> {
-    let url = format!(
-        "{}/{CHAT_COMPLETIONS}",
-        llm_client.provider.base_url.trim_end_matches('/')
-    );
+    let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
 
     let body = ChatRequest {
         model: &llm_client.provider.model,
@@ -133,4 +127,8 @@ pub(super) async fn chat_completions(
         content,
         reasoning: message.reasoning_content,
     })
+}
+
+fn endpoint_url(base_url: &str, path: &str) -> String {
+    format!("{}/{path}", base_url.trim_end_matches('/'))
 }
