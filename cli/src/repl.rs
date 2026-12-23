@@ -40,8 +40,13 @@ pub async fn run(llm_client: &LlmClient) -> Result<(), Box<dyn error::Error>> {
 
         // 查看支持的模型
         if matches!(content, "/model") {
-            for m in llm_client.list_models().await? {
-                println!("{}", m.id);
+            match llm_client.list_models().await {
+                Ok(models) => {
+                    for m in models {
+                        println!("{}", m.id);
+                    }
+                }
+                Err(err) => eprintln!("{err}"),
             }
 
             continue;
