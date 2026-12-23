@@ -39,7 +39,7 @@ pub enum ConfigError {
         #[source]
         source: io::Error,
     },
-    #[error("failed to read config file {}: {source}", path.display())]
+    #[error("failed to parse config file {}: {source}", path.display())]
     Parse {
         path: PathBuf,
         #[source]

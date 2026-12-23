@@ -32,7 +32,7 @@ pub struct ChatReply {
 
 #[derive(Debug, Error)]
 pub enum LlmError {
-    #[error("HTTP request faild: {0}")]
+    #[error("HTTP request failed: {0}")]
     Http(#[from] reqwest::Error),
     #[error("HTTP {status} from {url}: {body}")]
     HttpStatus {
