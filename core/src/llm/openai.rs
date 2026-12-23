@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::llm::LlmError;
-
-use super::{ChatReply, Model};
+use super::{ChatReply, LlmError, Model};
 
 use super::LlmClient;
 

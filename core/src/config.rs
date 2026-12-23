@@ -88,7 +88,7 @@ impl Config {
     pub fn resolve_provider(&self, provider: &str) -> Result<&Provider, ConfigError> {
         self.providers
             .get(provider)
-            .ok_or(ConfigError::UnknownProvider(provider.to_string()))
+            .ok_or_else(|| ConfigError::UnknownProvider(provider.to_string()))
     }
 }
 

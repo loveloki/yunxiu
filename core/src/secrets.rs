@@ -44,7 +44,11 @@ pub struct ProviderSecret {
 #[derive(Debug, Error)]
 pub enum SecretsError {
     #[error("failed to read credentials file {}: {source}", path.display())]
-    ReadFile { path: PathBuf, source: io::Error },
+    ReadFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("failed to parse credentials file {}: {source}", path.display())]
     Parse {
         path: PathBuf,
@@ -73,7 +77,7 @@ impl Secrets {
             .get(provider)
             .map(|p| &p.api_key)
             .filter(|p| !p.is_empty())
-            .ok_or(SecretsError::MissingApiKey(provider.to_string()))
+            .ok_or_else(|| SecretsError::MissingApiKey(provider.to_string()))
     }
 }
 
