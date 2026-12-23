@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use serde::Deserialize;
+use thiserror::Error;
 
 use crate::{
     config::{API, Provider},
@@ -29,6 +30,22 @@ pub struct ChatReply {
     pub reasoning: Option<String>,
 }
 
+#[derive(Debug, Error)]
+pub enum LlmError {
+    #[error("HTTP request faild: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("HTTP {status} from {url}: {body}")]
+    HttpStatus {
+        status: u16,
+        url: String,
+        body: String,
+    },
+    #[error("empty choices from model")]
+    EmptyChoices,
+    #[error("empty content from model")]
+    EmptyContent,
+}
+
 impl From<OpenAiModel> for Model {
     fn from(model: OpenAiModel) -> Self {
         Self {
@@ -54,14 +71,14 @@ impl LlmClient {
     }
 
     // 发送单次非流式对话请求
-    pub async fn chat(&self, content: &str) -> Result<ChatReply, Box<dyn std::error::Error>> {
+    pub async fn chat(&self, content: &str) -> Result<ChatReply, LlmError> {
         match self.provider.api {
             API::OpenAiCompletions => openai::chat_completions(self, content).await,
         }
     }
 
     // 获取当前配置服务商支持的模型列表
-    pub async fn list_models(&self) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
+    pub async fn list_models(&self) -> Result<Vec<Model>, LlmError> {
         match self.provider.api {
             API::OpenAiCompletions => openai::list_models(self).await,
         }

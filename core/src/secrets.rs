@@ -1,10 +1,12 @@
 use std::{
     collections::BTreeMap,
     fmt::{self, Debug},
-    path::Path,
+    io,
+    path::{Path, PathBuf},
 };
 
 use serde::Deserialize;
+use thiserror::Error;
 
 const REDACTED: &str = "[REDACTED]";
 
@@ -39,23 +41,39 @@ pub struct ProviderSecret {
     pub api_key: SecretString,
 }
 
+#[derive(Debug, Error)]
+pub enum SecretsError {
+    #[error("failed to read credentials file {}: {source}", path.display())]
+    ReadFile { path: PathBuf, source: io::Error },
+    #[error("failed to parse credentials file {}: {source}", path.display())]
+    Parse {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+    #[error("missing api_key for provider: {0}")]
+    MissingApiKey(String),
+}
+
 const CREDENTIALS_FILE_NAME: &str = "credentials.toml";
 
 impl Secrets {
     // load credentials from path
-    pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, SecretsError> {
         let path = dir.as_ref().join(CREDENTIALS_FILE_NAME);
-        let raw = std::fs::read_to_string(&path)?;
+        let raw = std::fs::read_to_string(&path).map_err(|source| SecretsError::ReadFile {
+            path: path.clone(),
+            source,
+        })?;
 
-        Ok(toml::from_str(&raw)?)
+        toml::from_str(&raw).map_err(|source| SecretsError::Parse { path, source })
     }
 
-    pub fn provider_api_key(&self, provider: &str) -> Result<&SecretString, String> {
+    pub fn provider_api_key(&self, provider: &str) -> Result<&SecretString, SecretsError> {
         self.providers
             .get(provider)
             .map(|p| &p.api_key)
             .filter(|p| !p.is_empty())
-            .ok_or_else(|| format!("missing api_key for provider: {provider}"))
+            .ok_or(SecretsError::MissingApiKey(provider.to_string()))
     }
 }
 

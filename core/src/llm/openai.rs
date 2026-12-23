@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::llm::LlmError;
+
 use super::{ChatReply, Model};
 
 use super::LlmClient;
@@ -48,9 +50,7 @@ const CHAT_COMPLETIONS: &str = "chat/completions";
 const MODELS: &str = "models";
 
 // 获取当前配置服务商支持的模型列表
-pub(super) async fn list_models(
-    llm_client: &LlmClient,
-) -> Result<Vec<Model>, Box<dyn std::error::Error>> {
+pub(super) async fn list_models(llm_client: &LlmClient) -> Result<Vec<Model>, LlmError> {
     let url = format!(
         "{}/{MODELS}",
         llm_client.provider.base_url.trim_end_matches('/')
@@ -66,9 +66,13 @@ pub(super) async fn list_models(
     let status = resp.status();
 
     if !status.is_success() {
-        let err_body = resp.text().await.unwrap_or_default();
+        let body = resp.text().await.unwrap_or_default();
 
-        return Err(format!("HTTP {status} from {url}: {err_body}").into());
+        return Err(LlmError::HttpStatus {
+            status: status.as_u16(),
+            url,
+            body,
+        });
     }
 
     let data: OpenAiModelList = resp.json().await?;
@@ -82,7 +86,7 @@ pub(super) async fn list_models(
 pub(super) async fn chat_completions(
     llm_client: &LlmClient,
     content: &str,
-) -> Result<ChatReply, Box<dyn std::error::Error>> {
+) -> Result<ChatReply, LlmError> {
     let url = format!(
         "{}/{CHAT_COMPLETIONS}",
         llm_client.provider.base_url.trim_end_matches('/')
@@ -107,9 +111,13 @@ pub(super) async fn chat_completions(
     let status = resp.status();
 
     if !status.is_success() {
-        let err_body = resp.text().await.unwrap_or_default();
+        let body = resp.text().await.unwrap_or_default();
 
-        return Err(format!("HTTP {status} from {url}: {err_body}").into());
+        return Err(LlmError::HttpStatus {
+            status: status.as_u16(),
+            url,
+            body,
+        });
     }
 
     let data: ChatResponse = resp.json().await?;
@@ -119,9 +127,9 @@ pub(super) async fn chat_completions(
         .into_iter()
         .next()
         .map(|c| c.message)
-        .ok_or("empty choices from model")?;
+        .ok_or(LlmError::EmptyChoices)?;
 
-    let content = message.content.ok_or("empty content from model")?;
+    let content = message.content.ok_or(LlmError::EmptyContent)?;
 
     Ok(ChatReply {
         content,

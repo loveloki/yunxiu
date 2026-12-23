@@ -5,6 +5,7 @@ use std::{
 };
 
 use serde::Deserialize;
+use thiserror::Error;
 
 // 供应商类型
 #[derive(Debug, Default, Deserialize, Clone)]
@@ -30,19 +31,41 @@ pub struct Config {
     pub providers: BTreeMap<String, Provider>,
 }
 
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("failed to read config file {}: {source}", path.display())]
+    ReadFile {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("failed to read config file {}: {source}", path.display())]
+    Parse {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+    #[error("home dir not found")]
+    HomeDirNotFound,
+    #[error("unknown provider: {0}")]
+    UnknownProvider(String),
+}
+
 pub const DEFAULT_HOME_DIR: &str = ".yunxiu";
 const CONFIG_FILE_NAME: &str = "config.toml";
 
 impl Config {
-    // load config form path
-    pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn load_from_dir(dir: impl AsRef<Path>) -> Result<Self, ConfigError> {
         let path = dir.as_ref().join(CONFIG_FILE_NAME);
-        let raw = std::fs::read_to_string(&path)?;
+        let raw = std::fs::read_to_string(&path).map_err(|source| ConfigError::ReadFile {
+            path: path.clone(),
+            source,
+        })?;
 
-        Ok(toml::from_str(&raw)?)
+        toml::from_str(&raw).map_err(|source| ConfigError::Parse { path, source })
     }
 
-    pub fn resolve_home(override_dir: Option<&Path>) -> io::Result<PathBuf> {
+    pub fn resolve_home(override_dir: Option<&Path>) -> Result<PathBuf, ConfigError> {
         let home = env::home_dir();
         Self::resolve_home_with(override_dir, home)
     }
@@ -50,10 +73,8 @@ impl Config {
     fn resolve_home_with(
         override_dir: Option<&Path>,
         home_dir: Option<PathBuf>,
-    ) -> io::Result<PathBuf> {
-        let home = || {
-            home_dir.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home dir not found"))
-        };
+    ) -> Result<PathBuf, ConfigError> {
+        let home = || home_dir.ok_or(ConfigError::HomeDirNotFound);
         match override_dir.filter(|p| !p.as_os_str().is_empty()) {
             Some(dir) => match dir.strip_prefix("~") {
                 Ok(rest) if rest.as_os_str().is_empty() => home(),
@@ -64,10 +85,10 @@ impl Config {
         }
     }
 
-    pub fn resolve_provider(&self, provider: &str) -> Result<&Provider, String> {
+    pub fn resolve_provider(&self, provider: &str) -> Result<&Provider, ConfigError> {
         self.providers
             .get(provider)
-            .ok_or_else(|| format!("unknown provider: {provider}"))
+            .ok_or(ConfigError::UnknownProvider(provider.to_string()))
     }
 }
 
@@ -81,13 +102,13 @@ mod tests {
         assert_eq!(result.unwrap(), Path::new("./.yunxiu"));
 
         let err = Config::resolve_home_with(Some(Path::new("~")), None).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert!(matches!(err, ConfigError::HomeDirNotFound));
 
         let err = Config::resolve_home_with(Some(Path::new("~/.yunxiu")), None).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert!(matches!(err, ConfigError::HomeDirNotFound));
 
         let err = Config::resolve_home_with(None, None).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert!(matches!(err, ConfigError::HomeDirNotFound));
     }
 
     #[test]
