@@ -12,8 +12,6 @@ mod repl;
 #[derive(Parser, Debug)]
 struct Args {
     #[arg(long)]
-    model: Option<String>,
-    #[arg(long)]
     content: Option<String>,
     #[arg(long, env = "YUNXIU_HOME")]
     home: Option<PathBuf>,
