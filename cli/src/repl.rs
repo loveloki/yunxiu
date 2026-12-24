@@ -1,13 +1,11 @@
-use std::{
-    error,
-    io::{self, Write},
-};
+use anyhow::{Ok, Result};
+use std::io::{self, Write};
 
 use tracing::info;
 use yunxiu_core::llm::LlmClient;
 
 /// 启动 REPL 交互
-pub async fn run(llm_client: &LlmClient) -> Result<(), Box<dyn error::Error>> {
+pub async fn run(llm_client: &LlmClient) -> Result<()> {
     let stdin = io::stdin();
     let mut input = String::new();
 
@@ -38,22 +36,8 @@ pub async fn run(llm_client: &LlmClient) -> Result<(), Box<dyn error::Error>> {
             break;
         }
 
-        // 查看支持的模型
-        if matches!(content, "/model") {
-            match llm_client.list_models().await {
-                Ok(models) => {
-                    for m in models {
-                        println!("{}", m.id);
-                    }
-                }
-                Err(err) => eprintln!("{err}"),
-            }
-
-            continue;
-        }
-
-        if let Err(err) = chat_once(llm_client, content).await {
-            eprintln!("{err}");
+        if let Err(err) = handle_input(llm_client, content).await {
+            eprintln!("{err:#}");
         }
     }
 
@@ -61,10 +45,7 @@ pub async fn run(llm_client: &LlmClient) -> Result<(), Box<dyn error::Error>> {
 }
 
 // 发送单次对话并输出结果
-pub(crate) async fn chat_once(
-    llm_client: &LlmClient,
-    input: &str,
-) -> Result<(), Box<dyn error::Error>> {
+pub(crate) async fn chat_once(llm_client: &LlmClient, input: &str) -> Result<()> {
     let reply = llm_client.chat(input).await?;
 
     if let Some(reasoning) = reply.reasoning {
@@ -74,4 +55,18 @@ pub(crate) async fn chat_once(
     println!("{}", reply.content);
 
     Ok(())
+}
+
+// 处理输入
+async fn handle_input(llm_client: &LlmClient, input: &str) -> Result<()> {
+    // 查看支持的模型
+    if matches!(input, "/model") {
+        for m in llm_client.list_models().await? {
+            println!("{}", m.id);
+        }
+
+        return Ok(());
+    }
+
+    chat_once(llm_client, input).await
 }

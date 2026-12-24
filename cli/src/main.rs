@@ -1,4 +1,5 @@
-use std::{error, path::PathBuf};
+use anyhow::Result;
+use std::path::PathBuf;
 
 use clap::Parser;
 use tracing::info;
@@ -21,7 +22,7 @@ struct Args {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn error::Error>> {
+async fn main() -> Result<()> {
     let args = Args::parse();
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("warn,yunxiu_cli=info,yunxiu_core=info"));

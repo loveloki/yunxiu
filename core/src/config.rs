@@ -33,13 +33,13 @@ pub struct Config {
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
-    #[error("failed to read config file {}: {source}", path.display())]
+    #[error("failed to read config file {}", path.display())]
     ReadFile {
         path: PathBuf,
         #[source]
         source: io::Error,
     },
-    #[error("failed to parse config file {}: {source}", path.display())]
+    #[error("failed to parse config file {}", path.display())]
     Parse {
         path: PathBuf,
         #[source]

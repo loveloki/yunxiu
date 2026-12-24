@@ -43,13 +43,13 @@ pub struct ProviderSecret {
 
 #[derive(Debug, Error)]
 pub enum SecretsError {
-    #[error("failed to read credentials file {}: {source}", path.display())]
+    #[error("failed to read credentials file {}", path.display())]
     ReadFile {
         path: PathBuf,
         #[source]
         source: io::Error,
     },
-    #[error("failed to parse credentials file {}: {source}", path.display())]
+    #[error("failed to parse credentials file {}", path.display())]
     Parse {
         path: PathBuf,
         source: toml::de::Error,
