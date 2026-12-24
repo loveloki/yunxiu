@@ -1,3 +1,4 @@
+use reqwest::{RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 
 use super::{ChatReply, LlmError, Model};
@@ -51,24 +52,7 @@ const MODELS: &str = "models";
 pub(super) async fn list_models(llm_client: &LlmClient) -> Result<Vec<Model>, LlmError> {
     let url = endpoint_url(&llm_client.provider.base_url, MODELS);
 
-    let resp = llm_client
-        .http
-        .get(&url)
-        .bearer_auth(llm_client.api_key.expose())
-        .send()
-        .await?;
-
-    let status = resp.status();
-
-    if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-
-        return Err(LlmError::HttpStatus {
-            status: status.as_u16(),
-            url,
-            body,
-        });
-    }
+    let resp = send_request(llm_client, llm_client.http.get(url)).await?;
 
     let data: OpenAiModelList = resp.json().await?;
 
@@ -92,25 +76,7 @@ pub(super) async fn chat_completions(
         }],
     };
 
-    let resp = llm_client
-        .http
-        .post(&url)
-        .bearer_auth(llm_client.api_key.expose())
-        .json(&body)
-        .send()
-        .await?;
-
-    let status = resp.status();
-
-    if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-
-        return Err(LlmError::HttpStatus {
-            status: status.as_u16(),
-            url,
-            body,
-        });
-    }
+    let resp = send_request(llm_client, llm_client.http.post(&url).json(&body)).await?;
 
     let data: ChatResponse = resp.json().await?;
 
@@ -131,4 +97,30 @@ pub(super) async fn chat_completions(
 
 fn endpoint_url(base_url: &str, path: &str) -> String {
     format!("{}/{path}", base_url.trim_end_matches('/'))
+}
+
+// 发送请求
+async fn send_request(
+    llm_client: &LlmClient,
+    request_builder: RequestBuilder,
+) -> Result<Response, LlmError> {
+    let resp = request_builder
+        .bearer_auth(llm_client.api_key.expose())
+        .send()
+        .await?;
+
+    let status = resp.status();
+
+    if !status.is_success() {
+        let url = resp.url().to_string();
+        let body = resp.text().await.unwrap_or_default();
+
+        return Err(LlmError::HttpStatus {
+            status: status.as_u16(),
+            url,
+            body,
+        });
+    }
+
+    Ok(resp)
 }
