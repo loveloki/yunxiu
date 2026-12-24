@@ -15,6 +15,10 @@ const REDACTED: &str = "[REDACTED]";
 pub struct SecretString(String);
 
 impl SecretString {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
     pub fn expose(&self) -> &str {
         self.0.trim()
     }
@@ -87,7 +91,7 @@ mod tests {
 
     #[test]
     fn debug_redacts_secret_string() {
-        let input = SecretString("sk-12345".to_string());
+        let input = SecretString::new("sk-12345");
         let formatted = format!("{input:?}");
 
         assert_eq!(formatted, "[REDACTED]");
@@ -96,7 +100,7 @@ mod tests {
 
     #[test]
     fn expose_trims_whitespace() {
-        let input = SecretString("  sk-12345  ".to_string());
+        let input = SecretString::new("  sk-12345  ");
 
         assert_eq!(input.expose(), "sk-12345");
         assert!(!input.is_empty());
