@@ -87,6 +87,8 @@ impl Secrets {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -122,9 +124,12 @@ mod tests {
         let secrets: Secrets = toml::from_str(input).unwrap();
 
         assert_eq!(secrets.provider_api_key("ok").unwrap().expose(), "sk-a");
+        assert!(!format!("{secrets:?}").contains("sk-a"));
         assert!(secrets.provider_api_key("empty").is_err());
         assert!(secrets.provider_api_key("blank").is_err());
-        assert!(secrets.provider_api_key("missing").is_err());
-        assert!(!format!("{secrets:?}").contains("sk-a"));
+        assert_matches!(
+            secrets.provider_api_key("missing"),
+            Err(SecretsError::MissingApiKey(_))
+        );
     }
 }

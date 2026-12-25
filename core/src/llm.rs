@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use serde::Deserialize;
 use thiserror::Error;
 
 use crate::{
