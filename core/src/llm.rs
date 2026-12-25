@@ -18,7 +18,7 @@ pub struct LlmClient {
     provider: Provider,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct Model {
     pub owned_by: String,
     pub id: String,
