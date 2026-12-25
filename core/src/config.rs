@@ -94,6 +94,8 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -102,13 +104,13 @@ mod tests {
         assert_eq!(result.unwrap(), Path::new("./.yunxiu"));
 
         let err = Config::resolve_home_with(Some(Path::new("~")), None).unwrap_err();
-        assert!(matches!(err, ConfigError::HomeDirNotFound));
+        assert_matches!(err, ConfigError::HomeDirNotFound);
 
         let err = Config::resolve_home_with(Some(Path::new("~/.yunxiu")), None).unwrap_err();
-        assert!(matches!(err, ConfigError::HomeDirNotFound));
+        assert_matches!(err, ConfigError::HomeDirNotFound);
 
         let err = Config::resolve_home_with(None, None).unwrap_err();
-        assert!(matches!(err, ConfigError::HomeDirNotFound));
+        assert_matches!(err, ConfigError::HomeDirNotFound);
     }
 
     #[test]
