@@ -1,11 +1,14 @@
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::{
     config::{API, Provider},
+    llm::openai::OpenAiModel,
     secrets::SecretString,
 };
+
+mod openai;
 
 #[derive(Debug)]
 pub struct LlmClient {
@@ -14,16 +17,10 @@ pub struct LlmClient {
     provider: Provider,
 }
 
-#[derive(Debug, Serialize)]
-struct ChatRequest<'a> {
-    model: &'a str,
-    messages: Vec<RequestMessage<'a>>,
-}
-
-#[derive(Debug, Serialize)]
-struct RequestMessage<'a> {
-    role: &'a str,
-    content: &'a str,
+#[derive(Debug)]
+pub struct Model {
+    pub owned_by: String,
+    pub id: String,
 }
 
 #[derive(Debug)]
@@ -32,20 +29,29 @@ pub struct ChatReply {
     pub reasoning: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct ResponseMessage {
-    content: Option<String>,
-    reasoning_content: Option<String>,
+#[derive(Debug, Error)]
+pub enum LlmError {
+    #[error("HTTP request failed")]
+    Http(#[from] reqwest::Error),
+    #[error("HTTP {status} from {url}: {body}")]
+    HttpStatus {
+        status: u16,
+        url: String,
+        body: String,
+    },
+    #[error("empty choices from model")]
+    EmptyChoices,
+    #[error("empty content from model")]
+    EmptyContent,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ChatResponse {
-    choices: Vec<Choice>,
-}
-
-#[derive(Debug, Deserialize)]
-struct Choice {
-    message: ResponseMessage,
+impl From<OpenAiModel> for Model {
+    fn from(model: OpenAiModel) -> Self {
+        Self {
+            owned_by: model.owned_by,
+            id: model.id,
+        }
+    }
 }
 
 impl LlmClient {
@@ -63,59 +69,17 @@ impl LlmClient {
         }
     }
 
-    pub async fn chat(&self, content: &str) -> Result<ChatReply, Box<dyn std::error::Error>> {
+    // 发送单次非流式对话请求
+    pub async fn chat(&self, content: &str) -> Result<ChatReply, LlmError> {
         match self.provider.api {
-            API::OpenAiCompletions => self.chat_openai_completions(content).await,
+            API::OpenAiCompletions => openai::chat_completions(self, content).await,
         }
     }
 
-    pub async fn chat_openai_completions(
-        &self,
-        content: &str,
-    ) -> Result<ChatReply, Box<dyn std::error::Error>> {
-        let url = format!(
-            "{}/chat/completions",
-            self.provider.base_url.trim_end_matches("/")
-        );
-
-        let body = ChatRequest {
-            model: &self.provider.model,
-            messages: vec![RequestMessage {
-                content,
-                role: "user",
-            }],
-        };
-
-        let resp = self
-            .http
-            .post(&url)
-            .bearer_auth(self.api_key.expose())
-            .json(&body)
-            .send()
-            .await?;
-
-        let status = resp.status();
-
-        if !status.is_success() {
-            let err_body = resp.text().await.unwrap_or_default();
-
-            return Err(format!("HTTP {status} from {url}: {err_body}").into());
+    // 获取当前配置服务商支持的模型列表
+    pub async fn list_models(&self) -> Result<Vec<Model>, LlmError> {
+        match self.provider.api {
+            API::OpenAiCompletions => openai::list_models(self).await,
         }
-
-        let data: ChatResponse = resp.json().await?;
-
-        let message = data
-            .choices
-            .into_iter()
-            .next()
-            .map(|c| c.message)
-            .ok_or("empty choices from model")?;
-
-        let content = message.content.ok_or("empty content from model")?;
-
-        Ok(ChatReply {
-            content,
-            reasoning: message.reasoning_content,
-        })
     }
 }

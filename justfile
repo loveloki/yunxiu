@@ -3,5 +3,18 @@ export YUNXIU_HOME := justfile_directory() / ".yunxiu"
 
 dev *args:
   cargo run -- "$@"
+
+hello:
+  cargo run -- --content "你好"
+
+fmt:
+  cargo fmt --all
+
 lint:
-  cargo clippy
+  cargo fmt --all --check
+  cargo clippy --workspace --all-targets -- -D warnings
+
+test:
+  cargo test --workspace
+
+check: lint test
