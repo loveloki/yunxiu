@@ -74,10 +74,17 @@ impl LlmClient {
         }
     }
 
-    // 发送单次对话请求
-    pub async fn chat(&self, option: ChatOption<'_>) -> Result<ChatReply, LlmError> {
+    // 发送单次非流式对话请求
+    pub async fn chat(&self, content: &str) -> Result<ChatReply, LlmError> {
         match self.provider.api {
-            API::OpenAiCompletions => openai::chat_completions(self, option).await,
+            API::OpenAiCompletions => openai::chat_completions(self, content).await,
+        }
+    }
+
+    // 发送单次流式对话请求
+    pub async fn chat_stream(&self, content: &str) -> Result<ChatReply, LlmError> {
+        match self.provider.api {
+            API::OpenAiCompletions => openai::chat_completions_stream(self, content).await,
         }
     }
 

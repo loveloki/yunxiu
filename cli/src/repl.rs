@@ -48,7 +48,11 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
 
 // 发送单次对话并输出结果
 pub(crate) async fn chat_once(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    let reply = llm_client.chat(option).await?;
+    let reply = if option.stream {
+        llm_client.chat_stream(option.content).await?
+    } else {
+        llm_client.chat(option.content).await?
+    };
 
     if let Some(reasoning) = reply.reasoning {
         info!(reasoning);

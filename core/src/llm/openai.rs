@@ -1,8 +1,6 @@
 use reqwest::{RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::llm::ChatOption;
-
 use super::{ChatReply, LlmError, Model};
 
 use super::LlmClient;
@@ -64,20 +62,55 @@ pub(super) async fn list_models(llm_client: &LlmClient) -> Result<Vec<Model>, Ll
     Ok(models)
 }
 
-// 发送单次对话请求
+// 发送单次非流式对话请求
 pub(super) async fn chat_completions(
     llm_client: &LlmClient,
-    option: ChatOption<'_>,
+    content: &str,
 ) -> Result<ChatReply, LlmError> {
     let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
 
     let body = ChatRequest {
         model: &llm_client.provider.model,
         messages: vec![RequestMessage {
-            content: option.content,
+            content,
             role: "user",
         }],
-        stream: option.stream,
+        stream: false,
+    };
+
+    let resp = send_request(llm_client, llm_client.http.post(&url).json(&body)).await?;
+
+    let data: ChatResponse = resp.json().await?;
+
+    let message = data
+        .choices
+        .into_iter()
+        .next()
+        .map(|c| c.message)
+        .ok_or(LlmError::EmptyChoices)?;
+
+    let content = message.content.ok_or(LlmError::EmptyContent)?;
+
+    Ok(ChatReply {
+        content,
+        reasoning: message.reasoning_content,
+    })
+}
+
+// 发送单次流式对话请求
+pub(super) async fn chat_completions_stream(
+    llm_client: &LlmClient,
+    content: &str,
+) -> Result<ChatReply, LlmError> {
+    let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
+
+    let body = ChatRequest {
+        model: &llm_client.provider.model,
+        messages: vec![RequestMessage {
+            content,
+            role: "user",
+        }],
+        stream: true,
     };
 
     let resp = send_request(llm_client, llm_client.http.post(&url).json(&body)).await?;
@@ -223,12 +256,7 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let option = ChatOption {
-            content: "hello",
-            stream: false,
-        };
-
-        let result = llm_client.chat(option).await.unwrap();
+        let result = llm_client.chat("hello").await.unwrap();
 
         assert_eq!(result.content, "hello");
         assert_eq!(result.reasoning.as_deref(), Some("reasoning"));
@@ -270,12 +298,7 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let option = ChatOption {
-            content: "hello",
-            stream: false,
-        };
-
-        let err = llm_client.chat(option).await.unwrap_err();
+        let err = llm_client.chat("hello").await.unwrap_err();
         assert_matches!(err, LlmError::EmptyContent);
     }
 
@@ -308,12 +331,7 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let option = ChatOption {
-            content: "hello",
-            stream: false,
-        };
-
-        let err = llm_client.chat(option).await.unwrap_err();
+        let err = llm_client.chat("hello").await.unwrap_err();
         assert_matches!(err, LlmError::EmptyChoices);
     }
 
@@ -352,12 +370,7 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let option = ChatOption {
-            content: "hello",
-            stream: false,
-        };
-
-        let reply = llm_client.chat(option).await.unwrap();
+        let reply = llm_client.chat("hello").await.unwrap();
         assert_eq!(reply.content, "hello");
         assert_eq!(reply.reasoning, None);
     }
@@ -375,12 +388,7 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let option = ChatOption {
-            content: "hello",
-            stream: false,
-        };
-
-        let err = llm_client.chat(option).await.unwrap_err();
+        let err = llm_client.chat("hello").await.unwrap_err();
 
         let LlmError::HttpStatus { body, status, url } = err else {
             panic!("expected HttpStatus, got {err:?}");
