@@ -10,6 +10,11 @@ use crate::{
 
 mod openai;
 
+pub struct ChatOption<'a> {
+    pub content: &'a str,
+    pub stream: bool,
+}
+
 #[derive(Debug)]
 pub struct LlmClient {
     http: reqwest::Client,
@@ -69,10 +74,10 @@ impl LlmClient {
         }
     }
 
-    // 发送单次非流式对话请求
-    pub async fn chat(&self, content: &str) -> Result<ChatReply, LlmError> {
+    // 发送单次对话请求
+    pub async fn chat(&self, option: ChatOption<'_>) -> Result<ChatReply, LlmError> {
         match self.provider.api {
-            API::OpenAiCompletions => openai::chat_completions(self, content).await,
+            API::OpenAiCompletions => openai::chat_completions(self, option).await,
         }
     }
 
