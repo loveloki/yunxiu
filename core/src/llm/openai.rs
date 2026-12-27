@@ -87,19 +87,7 @@ pub(super) async fn chat_completions(
     llm_client: &LlmClient,
     content: &str,
 ) -> Result<ChatReply, LlmError> {
-    let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
-
-    let body = ChatRequest {
-        model: &llm_client.provider.model,
-        messages: vec![RequestMessage {
-            content,
-            role: "user",
-        }],
-        stream: false,
-    };
-
-    let resp = send_request(llm_client, llm_client.http.post(&url).json(&body)).await?;
-
+    let resp = chat_request(llm_client, content, false).await?;
     let data: ChatResponse = resp.json().await?;
 
     let message = data
@@ -122,18 +110,7 @@ pub(super) async fn chat_completions_stream(
     llm_client: &LlmClient,
     content: &str,
 ) -> Result<ChatStream, LlmError> {
-    let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
-
-    let body = ChatRequest {
-        model: &llm_client.provider.model,
-        messages: vec![RequestMessage {
-            content,
-            role: "user",
-        }],
-        stream: true,
-    };
-
-    let resp = send_request(llm_client, llm_client.http.post(&url).json(&body)).await?;
+    let resp = chat_request(llm_client, content, true).await?;
 
     let event_stream = Box::pin(resp.bytes_stream().eventsource());
 
@@ -191,7 +168,7 @@ fn endpoint_url(base_url: &str, path: &str) -> String {
     format!("{}/{path}", base_url.trim_end_matches('/'))
 }
 
-// 发送请求
+// 发送 HTTP 请求
 async fn send_request(
     llm_client: &LlmClient,
     request_builder: RequestBuilder,
@@ -215,6 +192,26 @@ async fn send_request(
     }
 
     Ok(resp)
+}
+
+// 发送单次 chat_completions 请求
+async fn chat_request(
+    llm_client: &LlmClient,
+    content: &str,
+    stream: bool,
+) -> Result<Response, LlmError> {
+    let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
+
+    let body = ChatRequest {
+        model: &llm_client.provider.model,
+        messages: vec![RequestMessage {
+            content,
+            role: "user",
+        }],
+        stream,
+    };
+
+    send_request(llm_client, llm_client.http.post(&url).json(&body)).await
 }
 
 #[cfg(test)]
