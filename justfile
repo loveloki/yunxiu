@@ -7,6 +7,9 @@ dev *args:
 hello:
   cargo run -- --content "你好"
 
+stream:
+  cargo run -- --content "你好" --stream
+
 fmt:
   cargo fmt --all
 
