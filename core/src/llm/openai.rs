@@ -1,5 +1,11 @@
+use std::pin::Pin;
+
+use eventsource_stream::Eventsource;
+use futures_util::{Stream, StreamExt, stream};
 use reqwest::{RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
+
+use crate::llm::ChatEvent;
 
 use super::{ChatReply, LlmError, Model};
 
@@ -45,6 +51,30 @@ struct ResponseMessage {
     content: Option<String>,
     reasoning_content: Option<String>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ChatChunk {
+    choices: Vec<ChunkChoice>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChunkChoice {
+    delta: ChunkDelta,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChunkDelta {
+    content: Option<String>,
+    reasoning_content: Option<String>,
+}
+
+// 流式事件流
+// Stream - 异步版的迭代器，按需产出事件或错误
+// dyn Stream - 做类型擦除，隐藏底层具体流类型，方便兼容不同的 Stream
+// Box - 将编译器大小未知的 dyn Stream 分配在堆上
+// Pin - 保证流在内存中的地址不移动
+// Send - 可以跨线程转移所有权，满足 tokio 多线程运行时要求
+pub type ChatStream = Pin<Box<dyn Stream<Item = Result<ChatEvent, LlmError>> + Send>>;
 
 const CHAT_COMPLETIONS: &str = "chat/completions";
 const MODELS: &str = "models";
@@ -101,7 +131,7 @@ pub(super) async fn chat_completions(
 pub(super) async fn chat_completions_stream(
     llm_client: &LlmClient,
     content: &str,
-) -> Result<ChatReply, LlmError> {
+) -> Result<ChatStream, LlmError> {
     let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
 
     let body = ChatRequest {
@@ -115,21 +145,56 @@ pub(super) async fn chat_completions_stream(
 
     let resp = send_request(llm_client, llm_client.http.post(&url).json(&body)).await?;
 
-    let data: ChatResponse = resp.json().await?;
+    let event_stream = Box::pin(resp.bytes_stream().eventsource());
 
-    let message = data
-        .choices
-        .into_iter()
-        .next()
-        .map(|c| c.message)
-        .ok_or(LlmError::EmptyChoices)?;
+    let chat_stream = stream::try_unfold(event_stream, |mut event_stream| async move {
+        loop {
+            // 尝试获取下一次的数据
+            let Some(next) = event_stream.next().await else {
+                return Ok(None);
+            };
 
-    let content = message.content.ok_or(LlmError::EmptyContent)?;
+            // 处理 sse 请求错误
+            let sse = next.map_err(|err| LlmError::Sse(err.to_string()))?;
 
-    Ok(ChatReply {
-        content,
-        reasoning: message.reasoning_content,
-    })
+            let data = sse.data.trim();
+
+            // 如果为空，说明是无效的数据，不做处理
+            if data.is_empty() {
+                continue;
+            }
+
+            // 明确的结束信号，结束处理
+            if data == "[DONE]" {
+                return Ok(None);
+            }
+
+            // 解析本次的数据
+            let chunk: ChatChunk = serde_json::from_str(data)?;
+            let Some(choice) = chunk.choices.into_iter().next() else {
+                // 如果是空的 choices，说明是无效数据，跳过处理
+                continue;
+            };
+
+            let delta = choice.delta;
+
+            // 只返回非空的 reasoning
+            if let Some(reasoning) = delta.reasoning_content
+                && !reasoning.is_empty()
+            {
+                return Ok(Some((ChatEvent::Reasoning(reasoning), event_stream)));
+            }
+
+            // 只返回非空的 content
+            if let Some(content) = delta.content
+                && !content.is_empty()
+            {
+                return Ok(Some((ChatEvent::Content(content), event_stream)));
+            }
+        }
+    });
+
+    Ok(Box::pin(chat_stream))
 }
 
 fn endpoint_url(base_url: &str, path: &str) -> String {

@@ -4,7 +4,7 @@ use thiserror::Error;
 
 use crate::{
     config::{API, Provider},
-    llm::openai::OpenAiModel,
+    llm::openai::{ChatStream, OpenAiModel},
     secrets::SecretString,
 };
 
@@ -48,6 +48,17 @@ pub enum LlmError {
     EmptyChoices,
     #[error("empty content from model")]
     EmptyContent,
+    #[error("SSE stream error: ${0}")]
+    Sse(String),
+    #[error("failed to parse JSON response")]
+    Json(#[from] serde_json::Error),
+}
+
+// 流式事件
+// 因为同时只会解析为其中一种，所以用枚举
+pub enum ChatEvent {
+    Content(String),
+    Reasoning(String),
 }
 
 impl From<OpenAiModel> for Model {
@@ -82,7 +93,7 @@ impl LlmClient {
     }
 
     // 发送单次流式对话请求
-    pub async fn chat_stream(&self, content: &str) -> Result<ChatReply, LlmError> {
+    pub async fn chat_stream(&self, content: &str) -> Result<ChatStream, LlmError> {
         match self.provider.api {
             API::OpenAiCompletions => openai::chat_completions_stream(self, content).await,
         }

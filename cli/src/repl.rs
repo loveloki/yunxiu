@@ -1,8 +1,12 @@
-use anyhow::Result;
-use std::io::{self, Write};
+use anyhow::{Ok, Result};
+use futures_util::StreamExt;
+use std::{
+    io::{self, Write, stdout},
+    mem::discriminant,
+};
 
 use tracing::info;
-use yunxiu_core::llm::{ChatOption, LlmClient};
+use yunxiu_core::llm::{ChatEvent, ChatOption, LlmClient};
 
 /// 启动 REPL 交互
 pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
@@ -48,11 +52,50 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
 
 // 发送单次对话并输出结果
 pub(crate) async fn chat_once(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    let reply = if option.stream {
-        llm_client.chat_stream(option.content).await?
+    if option.stream {
+        chat_stream(llm_client, option.content).await
     } else {
-        llm_client.chat(option.content).await?
-    };
+        chat(llm_client, option.content).await
+    }
+}
+
+//  发送单次流式对话并输出结果
+async fn chat_stream(llm_client: &LlmClient, content: &str) -> Result<()> {
+    let mut stream = llm_client.chat_stream(content).await?;
+    let mut stdout = stdout();
+    let mut last_kind = None;
+
+    while let Some(event) = stream.next().await {
+        let event = event?;
+        let kind = discriminant(&event); // 提取枚举类型，忽略值
+        let (content, header) = match event {
+            ChatEvent::Content(text) => (text, "reply..."),
+            ChatEvent::Reasoning(text) => (text, "thinking..."),
+        };
+
+        // 输出当前类型的开始提示
+        if last_kind != Some(kind) {
+            if last_kind.is_some() {
+                println!();
+            }
+
+            println!("{header}");
+            last_kind = Some(kind);
+        }
+
+        // 因为是流式传输，所以要拼在一起输出
+        print!("{content}");
+        stdout.flush()?;
+    }
+
+    println!();
+
+    Ok(())
+}
+
+// 发送单次非流式对话并输出结果
+async fn chat(llm_client: &LlmClient, content: &str) -> Result<()> {
+    let reply = llm_client.chat(content).await?;
 
     if let Some(reasoning) = reply.reasoning {
         info!(reasoning);
