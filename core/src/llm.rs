@@ -1,19 +1,16 @@
-use std::time::Duration;
-
-use thiserror::Error;
-
 use crate::{
     config::{API, Provider},
-    llm::openai::{ChatStream, OpenAiModel},
+    llm::openai::OpenAiModel,
     secrets::SecretString,
 };
 
-mod openai;
+use futures_util::Stream;
+use std::pin::Pin;
 
-pub struct ChatOption<'a> {
-    pub content: &'a str,
-    pub stream: bool,
-}
+use std::time::Duration;
+use thiserror::Error;
+
+mod openai;
 
 #[derive(Debug)]
 pub struct LlmClient {
@@ -48,18 +45,27 @@ pub enum LlmError {
     EmptyChoices,
     #[error("empty content from model")]
     EmptyContent,
-    #[error("SSE stream error: ${0}")]
+    #[error("SSE stream error: {0}")]
     Sse(String),
     #[error("failed to parse JSON response")]
     Json(#[from] serde_json::Error),
 }
 
+#[derive(Debug)]
 // 流式事件
 // 因为同时只会解析为其中一种，所以用枚举
 pub enum ChatEvent {
     Content(String),
     Reasoning(String),
 }
+
+// 流式事件流
+// Stream - 异步版的迭代器，按需产出事件或错误
+// dyn Stream - 做类型擦除，隐藏底层具体流类型，方便兼容不同的 Stream
+// Box - 将编译期大小未知的 dyn Stream 分配在堆上
+// Pin - 保证流在内存中的地址不移动
+// Send - 可以跨线程转移所有权，满足 tokio 多线程运行时要求
+pub type ChatStream = Pin<Box<dyn Stream<Item = Result<ChatEvent, LlmError>> + Send>>;
 
 impl From<OpenAiModel> for Model {
     fn from(model: OpenAiModel) -> Self {

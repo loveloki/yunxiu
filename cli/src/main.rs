@@ -5,11 +5,9 @@ use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use yunxiu_core::{
-    config::Config,
-    llm::{ChatOption, LlmClient},
-    secrets::Secrets,
-};
+use yunxiu_core::{config::Config, llm::LlmClient, secrets::Secrets};
+
+use crate::repl::ChatOption;
 
 mod repl;
 

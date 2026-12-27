@@ -1,11 +1,9 @@
-use std::pin::Pin;
-
 use eventsource_stream::Eventsource;
-use futures_util::{Stream, StreamExt, stream};
+use futures_util::{StreamExt, stream};
 use reqwest::{RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::llm::ChatEvent;
+use crate::llm::{ChatEvent, ChatStream};
 
 use super::{ChatReply, LlmError, Model};
 
@@ -53,7 +51,7 @@ struct ResponseMessage {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct ChatChunk {
+struct ChatChunk {
     choices: Vec<ChunkChoice>,
 }
 
@@ -67,14 +65,6 @@ struct ChunkDelta {
     content: Option<String>,
     reasoning_content: Option<String>,
 }
-
-// 流式事件流
-// Stream - 异步版的迭代器，按需产出事件或错误
-// dyn Stream - 做类型擦除，隐藏底层具体流类型，方便兼容不同的 Stream
-// Box - 将编译器大小未知的 dyn Stream 分配在堆上
-// Pin - 保证流在内存中的地址不移动
-// Send - 可以跨线程转移所有权，满足 tokio 多线程运行时要求
-pub type ChatStream = Pin<Box<dyn Stream<Item = Result<ChatEvent, LlmError>> + Send>>;
 
 const CHAT_COMPLETIONS: &str = "chat/completions";
 const MODELS: &str = "models";

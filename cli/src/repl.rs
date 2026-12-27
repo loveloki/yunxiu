@@ -1,4 +1,4 @@
-use anyhow::{Ok, Result};
+use anyhow::Result;
 use futures_util::StreamExt;
 use std::{
     io::{self, Write, stdout},
@@ -6,7 +6,12 @@ use std::{
 };
 
 use tracing::info;
-use yunxiu_core::llm::{ChatEvent, ChatOption, LlmClient};
+use yunxiu_core::llm::{ChatEvent, LlmClient};
+
+pub struct ChatOption<'a> {
+    pub content: &'a str,
+    pub stream: bool,
+}
 
 /// 启动 REPL 交互
 pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
