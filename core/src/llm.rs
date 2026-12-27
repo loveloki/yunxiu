@@ -51,7 +51,7 @@ pub enum LlmError {
     Json(#[from] serde_json::Error),
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 // 流式事件
 // 因为同时只会解析为其中一种，所以用枚举
 pub enum ChatEvent {

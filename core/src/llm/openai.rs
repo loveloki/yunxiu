@@ -223,6 +223,7 @@ mod tests {
 
     use super::*;
 
+    use futures_util::TryStreamExt;
     use serde_json::json;
     use wiremock::matchers::{body_json, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -449,5 +450,84 @@ mod tests {
         assert_eq!(body, "invalid api key");
         assert_eq!(status, 401);
         assert!(url.ends_with("/v1/chat/completions"));
+    }
+
+    #[tokio::test]
+    // 测试流式非 200 响应是否透传
+    async fn chat_stream_http_status_error() {
+        let mock_server = MockServer::start().await;
+        let llm_client = test_llm_client(format!("{}/v1", mock_server.uri()));
+
+        Mock::given(method("POST"))
+            .and(header("authorization", "Bearer sk-test"))
+            .respond_with(ResponseTemplate::new(401).set_body_string("invalid api key"))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        let Err(err) = llm_client.chat_stream("hello").await else {
+            panic!("expected HttpStatus, got Ok");
+        };
+
+        let LlmError::HttpStatus { status, url, body } = err else {
+            panic!("expected HttpStatus, got {err:?}");
+        };
+
+        assert_eq!(status, 401);
+        assert_eq!(body, "invalid api key");
+        assert!(url.ends_with("/v1/chat/completions"));
+    }
+
+    #[tokio::test]
+    // 测试是否正确解析 chat_stream
+    async fn chat_stream() {
+        let mock_server = MockServer::start().await;
+        let llm_client = test_llm_client(format!("{}/v1", mock_server.uri()));
+
+        let request_body = json!({
+            "model": "test-chat",
+            "messages": [
+                {
+                    "content": "hello",
+                    "role": "user"
+                }
+            ],
+            "stream": true
+        });
+        let sse_body = concat!(
+            "data: { \"choices\": [{ \"delta\": { \"reasoning_content\": \"thin\"  }}] }\n\n",
+            "data: { \"choices\": [{ \"delta\": { \"reasoning_content\": \"\"  }}] }\n\n",
+            "data: { \"choices\": [{ \"delta\": { \"reasoning_content\": \"k\"  }}] }\n\n",
+            "data: { \"choices\": [] }\n\n",
+            "data: { \"choices\": [{ \"delta\": { \"content\": \"he\"  }}] }\n\n",
+            "data: { \"choices\": [{ \"delta\": { \"content\": \"\"  }}] }\n\n",
+            ": keep live\n\n",
+            ": keep live\n\n",
+            "data: { \"choices\": [{ \"delta\": { \"content\": \"llo\"  }}] }\n\n",
+            "data: \n\n",
+            "data: [DONE]\n\n"
+        );
+
+        Mock::given(method("POST"))
+            .and(header("authorization", "Bearer sk-test"))
+            .and(path("v1/chat/completions"))
+            .and(body_json(request_body))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(sse_body, "text/event-stream"))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        let chat_stream = llm_client.chat_stream("hello").await.unwrap();
+        let events: Vec<ChatEvent> = chat_stream.try_collect().await.unwrap();
+
+        assert_eq!(
+            events,
+            vec![
+                ChatEvent::Reasoning("thin".to_string()),
+                ChatEvent::Reasoning("k".to_string()),
+                ChatEvent::Content("he".to_string()),
+                ChatEvent::Content("llo".to_string()),
+            ]
+        );
     }
 }
