@@ -70,11 +70,22 @@ async fn handle_input(
 
     session.add_message(message);
 
-    let reply_message = chat_once(llm_client, session.messages(), stream).await?;
+    // 发送消息并处理结果
+    match chat_once(llm_client, session.messages(), stream).await {
+        Ok(reply_message) => {
+            session.add_message(reply_message);
+            session.set_last_failed_message(None);
 
-    session.add_message(reply_message);
+            Ok(())
+        }
+        Err(err) => {
+            let last_message = session.pop_message();
 
-    Ok(())
+            session.set_last_failed_message(last_message);
+
+            Err(err)
+        }
+    }
 }
 
 // 处理输入的命令
