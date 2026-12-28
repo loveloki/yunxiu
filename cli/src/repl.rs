@@ -6,10 +6,10 @@ use std::{
 };
 
 use tracing::info;
-use yunxiu_core::llm::{ChatEvent, LlmClient};
+use yunxiu_core::llm::{ChatEvent, LlmClient, OpenAiMessage};
 
 pub struct ChatOption<'a> {
-    pub content: &'a str,
+    pub messages: Vec<OpenAiMessage<'a>>,
     pub stream: bool,
 }
 
@@ -45,7 +45,12 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
             break;
         }
 
-        let option = ChatOption { content, stream };
+        let messages = vec![OpenAiMessage {
+            content,
+            role: "user",
+        }];
+
+        let option = ChatOption { messages, stream };
 
         if let Err(err) = handle_input(llm_client, option).await {
             eprintln!("{err:#}");
@@ -58,15 +63,15 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
 // 发送单次对话并输出结果
 pub(crate) async fn chat_once(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
     if option.stream {
-        chat_stream(llm_client, option.content).await
+        chat_stream(llm_client, option.messages).await
     } else {
-        chat(llm_client, option.content).await
+        chat(llm_client, option.messages).await
     }
 }
 
 //  发送单次流式对话并输出结果
-async fn chat_stream(llm_client: &LlmClient, content: &str) -> Result<()> {
-    let mut stream = llm_client.chat_stream(content).await?;
+async fn chat_stream(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -> Result<()> {
+    let mut stream = llm_client.chat_stream(messages).await?;
     let mut stdout = stdout();
     let mut last_kind = None;
 
@@ -99,8 +104,8 @@ async fn chat_stream(llm_client: &LlmClient, content: &str) -> Result<()> {
 }
 
 // 发送单次非流式对话并输出结果
-async fn chat(llm_client: &LlmClient, content: &str) -> Result<()> {
-    let reply = llm_client.chat(content).await?;
+async fn chat(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -> Result<()> {
+    let reply = llm_client.chat(messages).await?;
 
     if let Some(reasoning) = reply.reasoning {
         info!(reasoning);
@@ -113,8 +118,10 @@ async fn chat(llm_client: &LlmClient, content: &str) -> Result<()> {
 
 // 处理输入
 async fn handle_input(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
+    let last_content = option.messages.last().unwrap().content;
+
     // 查看支持的模型
-    if matches!(option.content, "/model") {
+    if matches!(last_content, "/model") {
         for m in llm_client.list_models().await? {
             println!("{}", m.id);
         }

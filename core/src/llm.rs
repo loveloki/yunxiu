@@ -5,6 +5,7 @@ use crate::{
 };
 
 use futures_util::Stream;
+use serde::Serialize;
 use std::pin::Pin;
 
 use std::time::Duration;
@@ -29,6 +30,12 @@ pub struct Model {
 pub struct ChatReply {
     pub content: String,
     pub reasoning: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OpenAiMessage<'a> {
+    pub role: &'a str,
+    pub content: &'a str,
 }
 
 #[derive(Debug, Error)]
@@ -92,16 +99,19 @@ impl LlmClient {
     }
 
     // 发送单次非流式对话请求
-    pub async fn chat(&self, content: &str) -> Result<ChatReply, LlmError> {
+    pub async fn chat(&self, messages: Vec<OpenAiMessage<'_>>) -> Result<ChatReply, LlmError> {
         match self.provider.api {
-            API::OpenAiCompletions => openai::chat_completions(self, content).await,
+            API::OpenAiCompletions => openai::chat_completions(self, messages).await,
         }
     }
 
     // 发送单次流式对话请求
-    pub async fn chat_stream(&self, content: &str) -> Result<ChatStream, LlmError> {
+    pub async fn chat_stream(
+        &self,
+        messages: Vec<OpenAiMessage<'_>>,
+    ) -> Result<ChatStream, LlmError> {
         match self.provider.api {
-            API::OpenAiCompletions => openai::chat_completions_stream(self, content).await,
+            API::OpenAiCompletions => openai::chat_completions_stream(self, messages).await,
         }
     }
 

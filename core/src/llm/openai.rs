@@ -3,22 +3,16 @@ use futures_util::{StreamExt, stream};
 use reqwest::{RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::llm::{ChatEvent, ChatStream};
+use crate::llm::{ChatEvent, ChatStream, OpenAiMessage};
 
 use super::{ChatReply, LlmError, Model};
 
 use super::LlmClient;
 
 #[derive(Debug, Serialize)]
-struct RequestMessage<'a> {
-    role: &'a str,
-    content: &'a str,
-}
-
-#[derive(Debug, Serialize)]
 struct ChatRequest<'a> {
     model: &'a str,
-    messages: Vec<RequestMessage<'a>>,
+    messages: Vec<OpenAiMessage<'a>>,
     stream: bool,
 }
 
@@ -85,9 +79,9 @@ pub(super) async fn list_models(llm_client: &LlmClient) -> Result<Vec<Model>, Ll
 // 发送单次非流式对话请求
 pub(super) async fn chat_completions(
     llm_client: &LlmClient,
-    content: &str,
+    messages: Vec<OpenAiMessage<'_>>,
 ) -> Result<ChatReply, LlmError> {
-    let resp = chat_request(llm_client, content, false).await?;
+    let resp = chat_request(llm_client, messages, false).await?;
     let data: ChatResponse = resp.json().await?;
 
     let message = data
@@ -108,9 +102,9 @@ pub(super) async fn chat_completions(
 // 发送单次流式对话请求
 pub(super) async fn chat_completions_stream(
     llm_client: &LlmClient,
-    content: &str,
+    messages: Vec<OpenAiMessage<'_>>,
 ) -> Result<ChatStream, LlmError> {
-    let resp = chat_request(llm_client, content, true).await?;
+    let resp = chat_request(llm_client, messages, true).await?;
 
     let event_stream = Box::pin(resp.bytes_stream().eventsource());
 
@@ -197,17 +191,14 @@ async fn send_request(
 // 发送单次 chat_completions 请求
 async fn chat_request(
     llm_client: &LlmClient,
-    content: &str,
+    messages: Vec<OpenAiMessage<'_>>,
     stream: bool,
 ) -> Result<Response, LlmError> {
     let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
 
     let body = ChatRequest {
         model: &llm_client.provider.model,
-        messages: vec![RequestMessage {
-            content,
-            role: "user",
-        }],
+        messages,
         stream,
     };
 
@@ -309,7 +300,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let result = llm_client.chat("hello").await.unwrap();
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let result = llm_client.chat(messages).await.unwrap();
 
         assert_eq!(result.content, "hello");
         assert_eq!(result.reasoning.as_deref(), Some("reasoning"));
@@ -351,7 +347,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let err = llm_client.chat("hello").await.unwrap_err();
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let err = llm_client.chat(messages).await.unwrap_err();
         assert_matches!(err, LlmError::EmptyContent);
     }
 
@@ -384,7 +385,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let err = llm_client.chat("hello").await.unwrap_err();
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let err = llm_client.chat(messages).await.unwrap_err();
         assert_matches!(err, LlmError::EmptyChoices);
     }
 
@@ -423,7 +429,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let reply = llm_client.chat("hello").await.unwrap();
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let reply = llm_client.chat(messages).await.unwrap();
         assert_eq!(reply.content, "hello");
         assert_eq!(reply.reasoning, None);
     }
@@ -441,7 +452,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let err = llm_client.chat("hello").await.unwrap_err();
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let err = llm_client.chat(messages).await.unwrap_err();
 
         let LlmError::HttpStatus { body, status, url } = err else {
             panic!("expected HttpStatus, got {err:?}");
@@ -465,7 +481,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let Err(err) = llm_client.chat_stream("hello").await else {
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let Err(err) = llm_client.chat_stream(messages).await else {
             panic!("expected HttpStatus, got Ok");
         };
 
@@ -517,7 +538,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let chat_stream = llm_client.chat_stream("hello").await.unwrap();
+        let messages = vec![OpenAiMessage {
+            content: "hello",
+            role: "user",
+        }];
+
+        let chat_stream = llm_client.chat_stream(messages).await.unwrap();
         let events: Vec<ChatEvent> = chat_stream.try_collect().await.unwrap();
 
         assert_eq!(
