@@ -11,11 +11,6 @@ use yunxiu_core::{
     session::Session,
 };
 
-pub struct ChatOption<'a> {
-    pub session: &'a Session,
-    pub stream: bool,
-}
-
 /// 启动 REPL 交互
 pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
     let stdin = io::stdin();
@@ -65,12 +60,7 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
 
         session.add_message(message);
 
-        let option = ChatOption {
-            session: &session,
-            stream,
-        };
-
-        if let Err(err) = handle_input(llm_client, option).await {
+        if let Err(err) = handle_input(llm_client, &mut session, stream).await {
             eprintln!("{err:#}");
         }
     }
@@ -83,7 +73,7 @@ pub(crate) async fn chat_once(
     llm_client: &LlmClient,
     messages: &[Message],
     stream: bool,
-) -> Result<()> {
+) -> Result<Message> {
     if stream {
         chat_stream(llm_client, messages).await
     } else {
@@ -92,16 +82,21 @@ pub(crate) async fn chat_once(
 }
 
 //  发送单次流式对话并输出结果
-async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<()> {
+async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<Message> {
     let mut stream = llm_client.chat_stream(messages).await?;
     let mut stdout = stdout();
     let mut last_kind = None;
+    let mut relpy_content = String::new();
 
     while let Some(event) = stream.next().await {
         let event = event?;
         let kind = discriminant(&event); // 提取枚举类型，忽略值
         let (content, header) = match event {
-            ChatEvent::Content(text) => (text, "reply..."),
+            ChatEvent::Content(text) => {
+                relpy_content.push_str(&text);
+
+                (text, "reply...")
+            }
             ChatEvent::Reasoning(text) => (text, "thinking..."),
         };
 
@@ -122,11 +117,16 @@ async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<()>
 
     println!();
 
-    Ok(())
+    let reply_message = Message {
+        role: Role::Assistant,
+        content: relpy_content.to_string(),
+    };
+
+    Ok(reply_message)
 }
 
 // 发送单次非流式对话并输出结果
-async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<()> {
+async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<Message> {
     let reply = llm_client.chat(message).await?;
 
     if let Some(reasoning) = reply.reasoning {
@@ -135,10 +135,19 @@ async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<()> {
 
     println!("{}", reply.content);
 
-    Ok(())
+    let reply_message = Message {
+        role: Role::Assistant,
+        content: reply.content,
+    };
+
+    Ok(reply_message)
 }
 
 // 处理输入
-async fn handle_input(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    chat_once(llm_client, option.session.messages(), option.stream).await
+async fn handle_input(llm_client: &LlmClient, session: &mut Session, stream: bool) -> Result<()> {
+    let reply_message = chat_once(llm_client, session.messages(), stream).await?;
+
+    session.add_message(reply_message);
+
+    Ok(())
 }
