@@ -44,28 +44,51 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
             break;
         }
 
-        // 查看支持的模型
-        if matches!(content, "/model") {
-            for m in llm_client.list_models().await? {
-                println!("{}", m.id);
-            }
-
-            continue;
-        }
-
-        let message = Message {
-            role: Role::User,
-            content: content.to_string(),
-        };
-
-        session.add_message(message);
-
-        if let Err(err) = handle_input(llm_client, &mut session, stream).await {
+        if let Err(err) = handle_input(llm_client, &mut session, content, stream).await {
             eprintln!("{err:#}");
         }
     }
 
     Ok(())
+}
+
+// 处理输入
+async fn handle_input(
+    llm_client: &LlmClient,
+    session: &mut Session,
+    content: &str,
+    stream: bool,
+) -> Result<()> {
+    if handle_command(llm_client, content).await? {
+        return Ok(());
+    }
+
+    let message = Message {
+        role: Role::User,
+        content: content.to_string(),
+    };
+
+    session.add_message(message);
+
+    let reply_message = chat_once(llm_client, session.messages(), stream).await?;
+
+    session.add_message(reply_message);
+
+    Ok(())
+}
+
+// 处理输入的命令
+async fn handle_command(llm_client: &LlmClient, content: &str) -> Result<bool> {
+    // 查看支持的模型
+    if matches!(content, "/model") {
+        for m in llm_client.list_models().await? {
+            println!("{}", m.id);
+        }
+
+        return Ok(true);
+    }
+
+    Ok(false)
 }
 
 // 发送单次对话并输出结果
@@ -141,13 +164,4 @@ async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<Message> {
     };
 
     Ok(reply_message)
-}
-
-// 处理输入
-async fn handle_input(llm_client: &LlmClient, session: &mut Session, stream: bool) -> Result<()> {
-    let reply_message = chat_once(llm_client, session.messages(), stream).await?;
-
-    session.add_message(reply_message);
-
-    Ok(())
 }
