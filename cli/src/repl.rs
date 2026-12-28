@@ -119,7 +119,7 @@ async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<Mes
 
     let reply_message = Message {
         role: Role::Assistant,
-        content: relpy_content.to_string(),
+        content: relpy_content,
     };
 
     Ok(reply_message)

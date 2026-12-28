@@ -14,7 +14,7 @@ impl Session {
     }
 
     /// 获取所有消息
-    pub fn messages(&self) -> &Vec<Message> {
+    pub fn messages(&self) -> &[Message] {
         &self.messages
     }
 
