@@ -6,16 +6,20 @@ use std::{
 };
 
 use tracing::info;
-use yunxiu_core::llm::{ChatEvent, LlmClient, OpenAiMessage};
+use yunxiu_core::{
+    llm::{ChatEvent, LlmClient, Message, Role},
+    session::Session,
+};
 
 pub struct ChatOption<'a> {
-    pub messages: Vec<OpenAiMessage<'a>>,
+    pub session: &'a Session,
     pub stream: bool,
 }
 
 /// 启动 REPL 交互
 pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
     let stdin = io::stdin();
+    let mut session = Session::new();
     let mut input = String::new();
 
     loop {
@@ -54,12 +58,17 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
             continue;
         }
 
-        let messages = vec![OpenAiMessage {
-            content,
-            role: "user",
-        }];
+        let message = Message {
+            role: Role::User,
+            content: content.to_string(),
+        };
 
-        let option = ChatOption { messages, stream };
+        session.add_message(message);
+
+        let option = ChatOption {
+            session: &session,
+            stream,
+        };
 
         if let Err(err) = handle_input(llm_client, option).await {
             eprintln!("{err:#}");
@@ -70,16 +79,20 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
 }
 
 // 发送单次对话并输出结果
-pub(crate) async fn chat_once(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    if option.stream {
-        chat_stream(llm_client, option.messages).await
+pub(crate) async fn chat_once(
+    llm_client: &LlmClient,
+    messages: &[Message],
+    stream: bool,
+) -> Result<()> {
+    if stream {
+        chat_stream(llm_client, messages).await
     } else {
-        chat(llm_client, option.messages).await
+        chat(llm_client, messages).await
     }
 }
 
 //  发送单次流式对话并输出结果
-async fn chat_stream(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -> Result<()> {
+async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<()> {
     let mut stream = llm_client.chat_stream(messages).await?;
     let mut stdout = stdout();
     let mut last_kind = None;
@@ -113,8 +126,8 @@ async fn chat_stream(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -
 }
 
 // 发送单次非流式对话并输出结果
-async fn chat(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -> Result<()> {
-    let reply = llm_client.chat(messages).await?;
+async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<()> {
+    let reply = llm_client.chat(message).await?;
 
     if let Some(reasoning) = reply.reasoning {
         info!(reasoning);
@@ -127,5 +140,5 @@ async fn chat(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -> Resul
 
 // 处理输入
 async fn handle_input(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    chat_once(llm_client, option).await
+    chat_once(llm_client, option.session.messages(), option.stream).await
 }

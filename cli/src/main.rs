@@ -7,11 +7,9 @@ use tracing_subscriber::EnvFilter;
 
 use yunxiu_core::{
     config::Config,
-    llm::{LlmClient, OpenAiMessage},
+    llm::{LlmClient, Message, Role},
     secrets::Secrets,
 };
-
-use crate::repl::ChatOption;
 
 mod repl;
 
@@ -61,12 +59,16 @@ async fn main() -> Result<()> {
 
     let stream = args.stream;
 
-    if let Some(content) = args.content.as_deref() {
-        let messages = vec![OpenAiMessage {
-            content,
-            role: "user",
-        }];
-        repl::chat_once(&llm_client, ChatOption { messages, stream }).await?;
+    if let Some(content) = args.content {
+        repl::chat_once(
+            &llm_client,
+            &[Message {
+                role: Role::User,
+                content,
+            }],
+            stream,
+        )
+        .await?;
 
         return Ok(());
     }

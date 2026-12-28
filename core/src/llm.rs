@@ -34,8 +34,23 @@ pub struct ChatReply {
 
 #[derive(Debug, Serialize)]
 pub struct OpenAiMessage<'a> {
-    pub role: &'a str,
     pub content: &'a str,
+    pub role: &'a str,
+}
+
+/// 发消息的角色
+#[derive(Debug)]
+pub enum Role {
+    User,
+    System,
+    Assistant,
+}
+
+/// 消息内容
+#[derive(Debug)]
+pub struct Message {
+    pub role: Role,
+    pub content: String,
 }
 
 #[derive(Debug, Error)]
@@ -83,6 +98,19 @@ impl From<OpenAiModel> for Model {
     }
 }
 
+impl<'a> From<&'a Message> for OpenAiMessage<'a> {
+    fn from(msg: &'a Message) -> Self {
+        Self {
+            content: &msg.content,
+            role: match msg.role {
+                Role::Assistant => "assistant",
+                Role::System => "system",
+                Role::User => "user",
+            },
+        }
+    }
+}
+
 impl LlmClient {
     pub fn new(provider: Provider, api_key: SecretString) -> Self {
         let http = reqwest::Client::builder()
@@ -99,17 +127,14 @@ impl LlmClient {
     }
 
     // 发送单次非流式对话请求
-    pub async fn chat(&self, messages: Vec<OpenAiMessage<'_>>) -> Result<ChatReply, LlmError> {
+    pub async fn chat(&self, messages: &[Message]) -> Result<ChatReply, LlmError> {
         match self.provider.api {
             API::OpenAiCompletions => openai::chat_completions(self, messages).await,
         }
     }
 
     // 发送单次流式对话请求
-    pub async fn chat_stream(
-        &self,
-        messages: Vec<OpenAiMessage<'_>>,
-    ) -> Result<ChatStream, LlmError> {
+    pub async fn chat_stream(&self, messages: &[Message]) -> Result<ChatStream, LlmError> {
         match self.provider.api {
             API::OpenAiCompletions => openai::chat_completions_stream(self, messages).await,
         }
