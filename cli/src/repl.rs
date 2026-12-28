@@ -45,6 +45,15 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
             break;
         }
 
+        // 查看支持的模型
+        if matches!(content, "/model") {
+            for m in llm_client.list_models().await? {
+                println!("{}", m.id);
+            }
+
+            continue;
+        }
+
         let messages = vec![OpenAiMessage {
             content,
             role: "user",
@@ -118,16 +127,5 @@ async fn chat(llm_client: &LlmClient, messages: Vec<OpenAiMessage<'_>>) -> Resul
 
 // 处理输入
 async fn handle_input(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    let last_content = option.messages.last().unwrap().content;
-
-    // 查看支持的模型
-    if matches!(last_content, "/model") {
-        for m in llm_client.list_models().await? {
-            println!("{}", m.id);
-        }
-
-        return Ok(());
-    }
-
     chat_once(llm_client, option).await
 }
