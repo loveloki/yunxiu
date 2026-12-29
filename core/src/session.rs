@@ -32,8 +32,8 @@ impl Session {
 
     /// 获取上一次失败的消息
     /// 当新的消息处理成功后会清理上次失败的消息
-    pub fn last_failed_message(&mut self) -> &Option<Message> {
-        &self.last_failed_message
+    pub fn last_failed_message(&self) -> Option<&Message> {
+        self.last_failed_message.as_ref()
     }
 
     /// 设置上一次失败的消息，可以设置为 None
