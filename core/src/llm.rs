@@ -39,7 +39,7 @@ pub struct OpenAiMessage<'a> {
 }
 
 /// 发消息的角色
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Role {
     User,
     System,

@@ -212,6 +212,7 @@ mod tests {
     use crate::config::{API, Provider};
     use crate::llm::Role;
     use crate::secrets::SecretString;
+    use crate::session::Session;
 
     use super::*;
 
@@ -556,5 +557,131 @@ mod tests {
                 ChatEvent::Content("llo".to_string()),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn multi_turn_chat() {
+        let mock_server = MockServer::start().await;
+        let llm_client = test_llm_client(format!("{}/v1", mock_server.uri()));
+        let mut session = Session::new();
+
+        session.add_message(Message {
+            role: Role::System,
+            content: "you are yunxiu".to_string(),
+        });
+
+        let request_body = json!({
+            "model": "test-chat",
+            "messages": [
+                {
+                    "content": "you are yunxiu",
+                    "role": "system"
+                },
+                {
+                    "content": "hello",
+                    "role": "user"
+                }
+            ],
+            "stream": false
+        });
+
+        let response_body = json!({
+          "choices": [
+            {
+              "message": {
+                "content": "reply hello",
+              }
+            }
+          ]
+        });
+
+        Mock::given(method("POST"))
+            .and(header("authorization", "Bearer sk-test"))
+            .and(path("v1/chat/completions"))
+            .and(body_json(request_body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        session.add_message(Message {
+            role: Role::User,
+            content: "hello".to_string(),
+        });
+
+        let chat_reply = llm_client.chat(session.messages()).await.unwrap();
+
+        session.add_message(Message {
+            role: Role::Assistant,
+            content: chat_reply.content,
+        });
+
+        assert_eq!(session.messages().len(), 3);
+
+        let last_message = session.messages().last().unwrap();
+
+        assert_eq!(last_message.content, "reply hello");
+        assert_eq!(last_message.role, Role::Assistant);
+
+        let request_body = json!({
+            "model": "test-chat",
+            "messages": [
+                {
+                    "content": "you are yunxiu",
+                    "role": "system"
+                },
+                {
+                    "content": "hello",
+                    "role": "user"
+                },
+                {
+                    "content": "reply hello",
+                    "role": "assistant"
+                },
+                {
+                    "content": "hi",
+                    "role": "user"
+                },
+            ],
+            "stream": false
+        });
+
+        let response_body = json!({
+          "choices": [
+            {
+              "message": {
+                "content": "reply hi",
+              }
+            }
+          ]
+        });
+
+        Mock::given(method("POST"))
+            .and(header("authorization", "Bearer sk-test"))
+            .and(path("v1/chat/completions"))
+            .and(body_json(request_body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        session.add_message(Message {
+            role: Role::User,
+            content: "hi".to_string(),
+        });
+
+        let chat_reply = llm_client.chat(session.messages()).await.unwrap();
+
+        session.add_message(Message {
+            role: Role::Assistant,
+            content: chat_reply.content,
+        });
+
+        assert_eq!(session.messages().len(), 5);
+
+        let last_message = session.messages().last().unwrap();
+
+        assert_eq!(last_message.content, "reply hi");
+        assert_eq!(last_message.role, Role::Assistant);
     }
 }
