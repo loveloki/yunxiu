@@ -3,22 +3,16 @@ use futures_util::{StreamExt, stream};
 use reqwest::{RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::llm::{ChatEvent, ChatStream};
+use crate::llm::{ChatEvent, ChatStream, Message, OpenAiMessage};
 
 use super::{ChatReply, LlmError, Model};
 
 use super::LlmClient;
 
 #[derive(Debug, Serialize)]
-struct RequestMessage<'a> {
-    role: &'a str,
-    content: &'a str,
-}
-
-#[derive(Debug, Serialize)]
 struct ChatRequest<'a> {
     model: &'a str,
-    messages: Vec<RequestMessage<'a>>,
+    messages: Vec<OpenAiMessage<'a>>,
     stream: bool,
 }
 
@@ -85,9 +79,9 @@ pub(super) async fn list_models(llm_client: &LlmClient) -> Result<Vec<Model>, Ll
 // 发送单次非流式对话请求
 pub(super) async fn chat_completions(
     llm_client: &LlmClient,
-    content: &str,
+    messages: &[Message],
 ) -> Result<ChatReply, LlmError> {
-    let resp = chat_request(llm_client, content, false).await?;
+    let resp = chat_request(llm_client, messages, false).await?;
     let data: ChatResponse = resp.json().await?;
 
     let message = data
@@ -108,9 +102,9 @@ pub(super) async fn chat_completions(
 // 发送单次流式对话请求
 pub(super) async fn chat_completions_stream(
     llm_client: &LlmClient,
-    content: &str,
+    messages: &[Message],
 ) -> Result<ChatStream, LlmError> {
-    let resp = chat_request(llm_client, content, true).await?;
+    let resp = chat_request(llm_client, messages, true).await?;
 
     let event_stream = Box::pin(resp.bytes_stream().eventsource());
 
@@ -197,17 +191,14 @@ async fn send_request(
 // 发送单次 chat_completions 请求
 async fn chat_request(
     llm_client: &LlmClient,
-    content: &str,
+    messages: &[Message],
     stream: bool,
 ) -> Result<Response, LlmError> {
     let url = endpoint_url(&llm_client.provider.base_url, CHAT_COMPLETIONS);
 
     let body = ChatRequest {
         model: &llm_client.provider.model,
-        messages: vec![RequestMessage {
-            content,
-            role: "user",
-        }],
+        messages: messages.iter().map(|m| m.into()).collect(),
         stream,
     };
 
@@ -219,7 +210,9 @@ mod tests {
     use std::assert_matches;
 
     use crate::config::{API, Provider};
+    use crate::llm::Role;
     use crate::secrets::SecretString;
+    use crate::session::Session;
 
     use super::*;
 
@@ -309,7 +302,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let result = llm_client.chat("hello").await.unwrap();
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let result = llm_client.chat(messages).await.unwrap();
 
         assert_eq!(result.content, "hello");
         assert_eq!(result.reasoning.as_deref(), Some("reasoning"));
@@ -351,7 +349,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let err = llm_client.chat("hello").await.unwrap_err();
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let err = llm_client.chat(messages).await.unwrap_err();
         assert_matches!(err, LlmError::EmptyContent);
     }
 
@@ -384,7 +387,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let err = llm_client.chat("hello").await.unwrap_err();
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let err = llm_client.chat(messages).await.unwrap_err();
         assert_matches!(err, LlmError::EmptyChoices);
     }
 
@@ -423,7 +431,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let reply = llm_client.chat("hello").await.unwrap();
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let reply = llm_client.chat(messages).await.unwrap();
         assert_eq!(reply.content, "hello");
         assert_eq!(reply.reasoning, None);
     }
@@ -441,7 +454,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let err = llm_client.chat("hello").await.unwrap_err();
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let err = llm_client.chat(messages).await.unwrap_err();
 
         let LlmError::HttpStatus { body, status, url } = err else {
             panic!("expected HttpStatus, got {err:?}");
@@ -465,7 +483,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let Err(err) = llm_client.chat_stream("hello").await else {
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let Err(err) = llm_client.chat_stream(messages).await else {
             panic!("expected HttpStatus, got Ok");
         };
 
@@ -517,7 +540,12 @@ mod tests {
             .mount(&mock_server)
             .await;
 
-        let chat_stream = llm_client.chat_stream("hello").await.unwrap();
+        let messages = &[Message {
+            content: "hello".to_string(),
+            role: Role::User,
+        }];
+
+        let chat_stream = llm_client.chat_stream(messages).await.unwrap();
         let events: Vec<ChatEvent> = chat_stream.try_collect().await.unwrap();
 
         assert_eq!(
@@ -529,5 +557,131 @@ mod tests {
                 ChatEvent::Content("llo".to_string()),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn multi_turn_chat() {
+        let mock_server = MockServer::start().await;
+        let llm_client = test_llm_client(format!("{}/v1", mock_server.uri()));
+        let mut session = Session::new();
+
+        session.add_message(Message {
+            role: Role::System,
+            content: "you are yunxiu".to_string(),
+        });
+
+        let request_body = json!({
+            "model": "test-chat",
+            "messages": [
+                {
+                    "content": "you are yunxiu",
+                    "role": "system"
+                },
+                {
+                    "content": "hello",
+                    "role": "user"
+                }
+            ],
+            "stream": false
+        });
+
+        let response_body = json!({
+          "choices": [
+            {
+              "message": {
+                "content": "reply hello",
+              }
+            }
+          ]
+        });
+
+        Mock::given(method("POST"))
+            .and(header("authorization", "Bearer sk-test"))
+            .and(path("v1/chat/completions"))
+            .and(body_json(request_body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        session.add_message(Message {
+            role: Role::User,
+            content: "hello".to_string(),
+        });
+
+        let chat_reply = llm_client.chat(session.messages()).await.unwrap();
+
+        session.add_message(Message {
+            role: Role::Assistant,
+            content: chat_reply.content,
+        });
+
+        assert_eq!(session.messages().len(), 3);
+
+        let last_message = session.messages().last().unwrap();
+
+        assert_eq!(last_message.content, "reply hello");
+        assert_eq!(last_message.role, Role::Assistant);
+
+        let request_body = json!({
+            "model": "test-chat",
+            "messages": [
+                {
+                    "content": "you are yunxiu",
+                    "role": "system"
+                },
+                {
+                    "content": "hello",
+                    "role": "user"
+                },
+                {
+                    "content": "reply hello",
+                    "role": "assistant"
+                },
+                {
+                    "content": "hi",
+                    "role": "user"
+                },
+            ],
+            "stream": false
+        });
+
+        let response_body = json!({
+          "choices": [
+            {
+              "message": {
+                "content": "reply hi",
+              }
+            }
+          ]
+        });
+
+        Mock::given(method("POST"))
+            .and(header("authorization", "Bearer sk-test"))
+            .and(path("v1/chat/completions"))
+            .and(body_json(request_body))
+            .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+
+        session.add_message(Message {
+            role: Role::User,
+            content: "hi".to_string(),
+        });
+
+        let chat_reply = llm_client.chat(session.messages()).await.unwrap();
+
+        session.add_message(Message {
+            role: Role::Assistant,
+            content: chat_reply.content,
+        });
+
+        assert_eq!(session.messages().len(), 5);
+
+        let last_message = session.messages().last().unwrap();
+
+        assert_eq!(last_message.content, "reply hi");
+        assert_eq!(last_message.role, Role::Assistant);
     }
 }

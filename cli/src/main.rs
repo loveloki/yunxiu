@@ -5,9 +5,11 @@ use clap::Parser;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use yunxiu_core::{config::Config, llm::LlmClient, secrets::Secrets};
-
-use crate::repl::ChatOption;
+use yunxiu_core::{
+    config::Config,
+    llm::{LlmClient, Message, Role},
+    secrets::Secrets,
+};
 
 mod repl;
 
@@ -57,8 +59,16 @@ async fn main() -> Result<()> {
 
     let stream = args.stream;
 
-    if let Some(content) = args.content.as_deref() {
-        repl::chat_once(&llm_client, ChatOption { content, stream }).await?;
+    if let Some(content) = args.content {
+        repl::chat_once(
+            &llm_client,
+            &[Message {
+                role: Role::User,
+                content,
+            }],
+            stream,
+        )
+        .await?;
 
         return Ok(());
     }

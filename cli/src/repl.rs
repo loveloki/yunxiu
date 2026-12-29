@@ -6,16 +6,15 @@ use std::{
 };
 
 use tracing::info;
-use yunxiu_core::llm::{ChatEvent, LlmClient};
-
-pub struct ChatOption<'a> {
-    pub content: &'a str,
-    pub stream: bool,
-}
+use yunxiu_core::{
+    llm::{ChatEvent, LlmClient, Message, Role},
+    session::Session,
+};
 
 /// 启动 REPL 交互
 pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
     let stdin = io::stdin();
+    let mut session = Session::new();
     let mut input = String::new();
 
     loop {
@@ -45,9 +44,7 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
             break;
         }
 
-        let option = ChatOption { content, stream };
-
-        if let Err(err) = handle_input(llm_client, option).await {
+        if let Err(err) = handle_input(llm_client, &mut session, content, stream).await {
             eprintln!("{err:#}");
         }
     }
@@ -55,26 +52,85 @@ pub async fn run(llm_client: &LlmClient, stream: bool) -> Result<()> {
     Ok(())
 }
 
+// 处理输入
+async fn handle_input(
+    llm_client: &LlmClient,
+    session: &mut Session,
+    content: &str,
+    stream: bool,
+) -> Result<()> {
+    if handle_command(llm_client, content).await? {
+        return Ok(());
+    }
+
+    let message = Message {
+        role: Role::User,
+        content: content.to_string(),
+    };
+
+    session.add_message(message);
+
+    // 发送消息并处理结果
+    match chat_once(llm_client, session.messages(), stream).await {
+        Ok(reply_message) => {
+            session.add_message(reply_message);
+            session.set_last_failed_message(None);
+
+            Ok(())
+        }
+        Err(err) => {
+            let last_message = session.pop_message();
+
+            session.set_last_failed_message(last_message);
+
+            Err(err)
+        }
+    }
+}
+
+// 处理输入的命令
+async fn handle_command(llm_client: &LlmClient, content: &str) -> Result<bool> {
+    // 查看支持的模型
+    if matches!(content, "/model") {
+        for m in llm_client.list_models().await? {
+            println!("{}", m.id);
+        }
+
+        return Ok(true);
+    }
+
+    Ok(false)
+}
+
 // 发送单次对话并输出结果
-pub(crate) async fn chat_once(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    if option.stream {
-        chat_stream(llm_client, option.content).await
+pub(crate) async fn chat_once(
+    llm_client: &LlmClient,
+    messages: &[Message],
+    stream: bool,
+) -> Result<Message> {
+    if stream {
+        chat_stream(llm_client, messages).await
     } else {
-        chat(llm_client, option.content).await
+        chat(llm_client, messages).await
     }
 }
 
 //  发送单次流式对话并输出结果
-async fn chat_stream(llm_client: &LlmClient, content: &str) -> Result<()> {
-    let mut stream = llm_client.chat_stream(content).await?;
+async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<Message> {
+    let mut stream = llm_client.chat_stream(messages).await?;
     let mut stdout = stdout();
     let mut last_kind = None;
+    let mut reply_content = String::new();
 
     while let Some(event) = stream.next().await {
         let event = event?;
         let kind = discriminant(&event); // 提取枚举类型，忽略值
         let (content, header) = match event {
-            ChatEvent::Content(text) => (text, "reply..."),
+            ChatEvent::Content(text) => {
+                reply_content.push_str(&text);
+
+                (text, "reply...")
+            }
             ChatEvent::Reasoning(text) => (text, "thinking..."),
         };
 
@@ -95,12 +151,17 @@ async fn chat_stream(llm_client: &LlmClient, content: &str) -> Result<()> {
 
     println!();
 
-    Ok(())
+    let reply_message = Message {
+        role: Role::Assistant,
+        content: reply_content,
+    };
+
+    Ok(reply_message)
 }
 
 // 发送单次非流式对话并输出结果
-async fn chat(llm_client: &LlmClient, content: &str) -> Result<()> {
-    let reply = llm_client.chat(content).await?;
+async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<Message> {
+    let reply = llm_client.chat(message).await?;
 
     if let Some(reasoning) = reply.reasoning {
         info!(reasoning);
@@ -108,19 +169,10 @@ async fn chat(llm_client: &LlmClient, content: &str) -> Result<()> {
 
     println!("{}", reply.content);
 
-    Ok(())
-}
+    let reply_message = Message {
+        role: Role::Assistant,
+        content: reply.content,
+    };
 
-// 处理输入
-async fn handle_input(llm_client: &LlmClient, option: ChatOption<'_>) -> Result<()> {
-    // 查看支持的模型
-    if matches!(option.content, "/model") {
-        for m in llm_client.list_models().await? {
-            println!("{}", m.id);
-        }
-
-        return Ok(());
-    }
-
-    chat_once(llm_client, option).await
+    Ok(reply_message)
 }
