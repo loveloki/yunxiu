@@ -120,14 +120,14 @@ async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<Mes
     let mut stream = llm_client.chat_stream(messages).await?;
     let mut stdout = stdout();
     let mut last_kind = None;
-    let mut relpy_content = String::new();
+    let mut reply_content = String::new();
 
     while let Some(event) = stream.next().await {
         let event = event?;
         let kind = discriminant(&event); // 提取枚举类型，忽略值
         let (content, header) = match event {
             ChatEvent::Content(text) => {
-                relpy_content.push_str(&text);
+                reply_content.push_str(&text);
 
                 (text, "reply...")
             }
@@ -153,7 +153,7 @@ async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<Mes
 
     let reply_message = Message {
         role: Role::Assistant,
-        content: relpy_content,
+        content: reply_content,
     };
 
     Ok(reply_message)
