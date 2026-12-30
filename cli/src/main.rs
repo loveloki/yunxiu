@@ -12,6 +12,7 @@ use yunxiu_core::{
 };
 
 mod repl;
+mod tui;
 
 #[derive(Parser, Debug)]
 struct Args {
@@ -23,6 +24,8 @@ struct Args {
     list: bool,
     #[arg(long)]
     stream: bool,
+    #[arg(long)]
+    tui: bool,
 }
 
 #[tokio::main]
@@ -73,7 +76,11 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    repl::run(&llm_client, stream).await?;
+    if args.tui {
+        tui::run()?;
+    } else {
+        repl::run(&llm_client, stream).await?;
+    }
 
     Ok(())
 }

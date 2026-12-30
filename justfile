@@ -4,6 +4,9 @@ export YUNXIU_HOME := justfile_directory() / ".yunxiu"
 dev *args:
   cargo run -- "$@"
 
+tui:
+  cargo run -- --tui
+
 hello:
   cargo run -- --content "你好"
 
