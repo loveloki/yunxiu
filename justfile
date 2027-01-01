@@ -5,7 +5,7 @@ dev *args:
   cargo run -- "$@"
 
 tui:
-  cargo run -- --tui
+  cargo run -- --tui --stream
 
 hello:
   cargo run -- --content "你好"

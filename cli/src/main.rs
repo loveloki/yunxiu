@@ -68,6 +68,7 @@ async fn main() -> Result<()> {
             &[Message {
                 role: Role::User,
                 content,
+                reasoning: None,
             }],
             stream,
         )
@@ -77,7 +78,7 @@ async fn main() -> Result<()> {
     }
 
     if args.tui {
-        tui::run()?;
+        tui::run(llm_client, stream).await?;
     } else {
         repl::run(&llm_client, stream).await?;
     }

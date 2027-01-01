@@ -66,6 +66,7 @@ async fn handle_input(
     let message = Message {
         role: Role::User,
         content: content.to_string(),
+        reasoning: None,
     };
 
     session.add_message(message);
@@ -154,6 +155,7 @@ async fn chat_stream(llm_client: &LlmClient, messages: &[Message]) -> Result<Mes
     let reply_message = Message {
         role: Role::Assistant,
         content: reply_content,
+        reasoning: None,
     };
 
     Ok(reply_message)
@@ -172,6 +174,7 @@ async fn chat(llm_client: &LlmClient, message: &[Message]) -> Result<Message> {
     let reply_message = Message {
         role: Role::Assistant,
         content: reply.content,
+        reasoning: None,
     };
 
     Ok(reply_message)

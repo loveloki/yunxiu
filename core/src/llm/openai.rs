@@ -305,6 +305,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let result = llm_client.chat(messages).await.unwrap();
@@ -352,6 +353,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let err = llm_client.chat(messages).await.unwrap_err();
@@ -390,6 +392,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let err = llm_client.chat(messages).await.unwrap_err();
@@ -434,6 +437,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let reply = llm_client.chat(messages).await.unwrap();
@@ -457,6 +461,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let err = llm_client.chat(messages).await.unwrap_err();
@@ -486,6 +491,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let Err(err) = llm_client.chat_stream(messages).await else {
@@ -543,6 +549,7 @@ mod tests {
         let messages = &[Message {
             content: "hello".to_string(),
             role: Role::User,
+            reasoning: None,
         }];
 
         let chat_stream = llm_client.chat_stream(messages).await.unwrap();
@@ -568,6 +575,7 @@ mod tests {
         session.add_message(Message {
             role: Role::System,
             content: "you are yunxiu".to_string(),
+            reasoning: None,
         });
 
         let request_body = json!({
@@ -607,6 +615,7 @@ mod tests {
         session.add_message(Message {
             role: Role::User,
             content: "hello".to_string(),
+            reasoning: None,
         });
 
         let chat_reply = llm_client.chat(session.messages()).await.unwrap();
@@ -614,6 +623,7 @@ mod tests {
         session.add_message(Message {
             role: Role::Assistant,
             content: chat_reply.content,
+            reasoning: None,
         });
 
         assert_eq!(session.messages().len(), 3);
@@ -668,6 +678,7 @@ mod tests {
         session.add_message(Message {
             role: Role::User,
             content: "hi".to_string(),
+            reasoning: None,
         });
 
         let chat_reply = llm_client.chat(session.messages()).await.unwrap();
@@ -675,6 +686,7 @@ mod tests {
         session.add_message(Message {
             role: Role::Assistant,
             content: chat_reply.content,
+            reasoning: None,
         });
 
         assert_eq!(session.messages().len(), 5);
